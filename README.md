@@ -128,7 +128,7 @@ USGS 3DEP Quality Levels are evaluated against pulse density and pulse spacing t
 
 ## Author & Credits
 
-* **Built by**: *[Your Name / GitHub Username]*
+* **Built by**: Adam I. Hiscock, Senior Geologist, Utah Geological Survey
 * **Organization / Branding**: Designed for workflows at the **Utah Geological Survey (UGS)** (featuring the UGS seal and wordmark).
 * **Open-Source Acknowledgments**: Powered in part by [GeoTIFF.js](https://github.com/geotiffjs/geotiff.js), [Tailwind CSS](https://tailwindcss.com/), and [Lucide Icons](https://lucide.dev/).
 
@@ -136,4 +136,4 @@ USGS 3DEP Quality Levels are evaluated against pulse density and pulse spacing t
 
 ## License
 
-This project is open source and available under the [MIT License](LICENSE) *(update if using a different license)*.
+This project is open source and available under the [MIT License](LICENSE) 
