@@ -1,0 +1,2935 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UGS Lidar &amp; Raster Data Inspector</title>
+
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- GeoTIFF.js for streaming client-side GeoTIFF header & raster reading -->
+  <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Top Application Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+
+      <!-- Left: UGS Logo + App Title -->
+      <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+        <!-- Utah Geological Survey Stacked Logo (Hexagon Beehive Seal + Stacked Wordmark) -->
+        <div class="flex items-center gap-2.5 select-none shrink-0" aria-label="Utah Geological Survey">
+          <svg class="w-10 h-11 text-white shrink-0" viewBox="0 0 100 112" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Utah Geological Survey Seal">
+            <!-- Outer Hexagon -->
+            <polygon points="50,3 95,29 95,83 50,109 5,83 5,29" stroke="currentColor" stroke-width="3.5" fill="none" />
+            <!-- Inner Filled White Hexagon -->
+            <polygon points="50,10 88,32 88,80 50,102 12,80 12,32" fill="currentColor" />
+            <!-- INDUSTRY Curved / Arched Text -->
+            <text x="50" y="31" text-anchor="middle" fill="#020617" font-family="Georgia, serif" font-weight="700" font-size="11.5" letter-spacing="0.6">INDUSTRY</text>
+            <!-- Stylized Beehive -->
+            <path d="M50 37 C41 37 35 42 33 48 L67 48 C65 42 59 37 50 37 Z" fill="#020617" />
+            <path d="M31.5 51 L68.5 51 L70.5 58 L29.5 58 Z" fill="#020617" />
+            <path d="M28.5 61 L71.5 61 L73 68 L27 68 Z" fill="#020617" />
+            <path d="M26.5 71 L73.5 71 L74.5 78 C69 80 61 80.5 56 80.5 L56 75.5 C56 73 53.5 71.5 50 71.5 C46.5 71.5 44 73 44 75.5 L44 80.5 C39 80.5 31 80 25.5 78 Z" fill="#020617" />
+            <!-- 1896 Year -->
+            <text x="50" y="93" text-anchor="middle" fill="#020617" font-family="Georgia, serif" font-weight="700" font-size="11.5" letter-spacing="0.8">1896</text>
+          </svg>
+          <div class="leading-[1.05] text-white font-serif tracking-tight">
+            <div class="text-sm sm:text-base font-bold">Utah Geological</div>
+            <div class="text-sm sm:text-base font-bold">Survey</div>
+          </div>
+        </div>
+
+        <div class="hidden sm:block h-9 w-px bg-slate-800"></div>
+
+        <!-- App Title & Subtitle -->
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">UGS Lidar &amp; Raster Data Inspector</h1>
+          </div>
+          <p class="text-xs text-slate-400">Horizontal &amp; Vertical CRS, Datums, Ground Sampling Distance &amp; Lidar DEM Feasibility</p>
+        </div>
+      </div>
+
+      <!-- Right: Plain-Text (.txt) Report Export Actions -->
+      <div id="exportTxtActions" class="hidden flex flex-wrap items-center gap-2">
+        <button id="btnCopyTxt" type="button" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white shadow-sm transition cursor-pointer">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          <span>Copy Output (.txt)</span>
+        </button>
+        <button id="btnDownloadTxt" type="button" class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer">
+          <i data-lucide="download" class="w-3.5 h-3.5 text-sky-400"></i>
+          <span>Download .txt</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Workspace Tab Navigation Bar -->
+    <div class="border-t border-slate-800/70 bg-slate-900/60">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex p-1 rounded-xl bg-slate-950/80 border border-slate-800 gap-1" role="tablist">
+          <button id="tabBtnRaster" type="button" role="tab" aria-selected="true"
+            class="inline-flex items-center gap-2 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-lg bg-sky-600 text-white shadow-sm transition cursor-pointer">
+            <i data-lucide="layers" class="w-4 h-4"></i>
+            <span>Raster / DEM Inspector</span>
+            <span class="hidden sm:inline text-[11px] font-mono opacity-80">.tif .asc</span>
+          </button>
+          <button id="tabBtnLidar" type="button" role="tab" aria-selected="false"
+            class="inline-flex items-center gap-2 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition cursor-pointer">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>Point Cloud Inspector</span>
+            <span class="hidden sm:inline text-[11px] font-mono opacity-80">.las .laz</span>
+          </button>
+        </div>
+        <div class="text-[11px] text-slate-400 hidden md:flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span>100% local in-browser header slicing — files never leave your computer</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Application Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: RASTER / DEM INSPECTOR WORKSPACE                               -->
+    <!-- ===================================================================== -->
+    <section id="rasterWorkspace" class="space-y-6">
+
+      <!-- Raster Drop Zone -->
+      <div id="dropZone" class="group relative rounded-2xl border-2 border-dashed border-slate-700 hover:border-sky-500/80 bg-slate-900/50 hover:bg-slate-900/80 transition-all p-6 sm:p-8 text-center cursor-pointer">
+        <input id="fileInput" type="file" multiple accept=".tif,.tiff,.gtiff,.asc,.prj,.las,.laz" class="hidden" />
+        <div class="flex flex-col items-center justify-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-center text-sky-400 group-hover:scale-105 transition-transform">
+            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-sm sm:text-base font-semibold text-slate-100">Drop a GeoTIFF DEM or Esri ASCII Grid here, or <span class="text-sky-400 underline underline-offset-4">browse files</span></p>
+            <p class="text-xs text-slate-400 mt-1">Supports <span class="font-mono text-slate-300">.tif / .tiff</span> (including BigTIFF &amp; COG), <span class="font-mono text-slate-300">.asc</span>, and optional companion <span class="font-mono text-slate-300">.prj</span> WKT files. Dropping <span class="font-mono text-slate-300">.las / .laz</span> auto-switches tabs.</p>
+          </div>
+          <div id="rasterLoadingState" class="hidden inline-flex items-center gap-2 text-xs text-sky-300 bg-sky-950/60 border border-sky-800/60 px-3 py-1.5 rounded-full">
+            <span class="w-3 h-3 rounded-full border-2 border-sky-400 border-t-transparent animate-spin"></span>
+            <span id="rasterLoadingText">Parsing raster metadata...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Raster Results Container -->
+      <div id="resultsContainer" class="hidden space-y-6">
+
+        <!-- File Summary Strip -->
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0 mt-0.5">
+              <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 id="metaFileName" class="text-base font-bold text-white truncate">—</h2>
+                <span id="metaFormatBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-800 text-sky-300 border border-slate-700">—</span>
+              </div>
+              <p id="metaFileSub" class="text-xs text-slate-400 mt-0.5 font-mono">—</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs shrink-0">
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2">
+              <div class="text-slate-400 text-[11px]">Dimensions</div>
+              <div id="metaDims" class="font-mono font-semibold text-slate-100 mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2">
+              <div class="text-slate-400 text-[11px]">Data Type</div>
+              <div id="metaDataType" class="font-mono font-semibold text-slate-100 mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2">
+              <div class="text-slate-400 text-[11px]">Pixel Type</div>
+              <div id="metaRasterType" class="font-mono font-semibold text-slate-100 mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2">
+              <div class="text-slate-400 text-[11px]">NoData</div>
+              <div id="metaNoData" class="font-mono font-semibold text-slate-100 mt-0.5">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary 3-Card Metric Grid: GSD / Horizontal CRS / Vertical CRS -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+          <!-- Card 1: Ground Sampling Distance & Resolution -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                    <i data-lucide="grid-3x3" class="w-4 h-4"></i>
+                  </div>
+                  <h3 class="text-sm font-semibold text-white">Resolution &amp; GSD</h3>
+                </div>
+                <span id="badgeIsotropy" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">—</span>
+              </div>
+
+              <!-- Hero GSD Number -->
+              <div class="rounded-xl bg-slate-950/80 border border-slate-800/90 p-4">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">Ground Sampling Distance (GSD)</div>
+                <div id="resHeroGsd" class="text-2xl sm:text-3xl font-mono font-bold text-emerald-400 mt-1">—</div>
+                <div id="resGsdXY" class="text-xs font-mono text-slate-300 mt-1">X: — &times; Y: —</div>
+              </div>
+
+              <!-- Detailed Resolution Rows -->
+              <dl class="space-y-2.5 text-xs">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400">Native Pixel Scale</dt>
+                  <dd id="resNativeScale" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div id="resArcSecRow" class="hidden flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400">Angular Spacing</dt>
+                  <dd id="resArcSec" class="font-mono text-amber-300 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400">Single Pixel Area</dt>
+                  <dd id="resPixelArea" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3">
+                  <dt class="text-slate-400">Total Ground Extent</dt>
+                  <dd id="resFootprint" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+              </dl>
+            </div>
+            <p id="resCalcNote" class="text-[11px] text-slate-400 bg-slate-950/60 border border-slate-800/70 rounded-lg p-2.5 leading-relaxed">—</p>
+          </div>
+
+          <!-- Card 2: Horizontal CRS & Datum -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+                    <i data-lucide="globe-2" class="w-4 h-4"></i>
+                  </div>
+                  <h3 class="text-sm font-semibold text-white">Horizontal CRS &amp; Datum</h3>
+                </div>
+                <span id="hCrsEpsgBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">—</span>
+              </div>
+
+              <div class="rounded-xl bg-slate-950/80 border border-slate-800/90 p-4">
+                <div id="hCrsModelType" class="text-[11px] uppercase tracking-wider text-sky-400 font-medium">—</div>
+                <div id="hCrsName" class="text-base font-bold text-white mt-1 leading-snug">—</div>
+              </div>
+
+              <dl class="space-y-2.5 text-xs">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Horizontal Datum</dt>
+                  <dd id="hCrsDatum" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Base Geographic CRS</dt>
+                  <dd id="hCrsBaseGeo" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Ellipsoid</dt>
+                  <dd id="hCrsEllipsoid" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3">
+                  <dt class="text-slate-400 shrink-0">Linear / Angular Units</dt>
+                  <dd id="hCrsUnits" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+              </dl>
+            </div>
+            <div class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-lg p-2.5">
+              <span class="text-slate-400 block mb-0.5 font-sans">Bounding Box [minX, minY] &rarr; [maxX, maxY]</span>
+              <span id="hCrsBbox" class="break-all">—</span>
+            </div>
+          </div>
+
+          <!-- Card 3: Vertical CRS & Datum -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-lg bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-400">
+                    <i data-lucide="arrow-up-down" class="w-4 h-4"></i>
+                  </div>
+                  <h3 class="text-sm font-semibold text-white">Vertical CRS &amp; Datum</h3>
+                </div>
+                <span id="vCrsEpsgBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">—</span>
+              </div>
+
+              <div class="rounded-xl bg-slate-950/80 border border-slate-800/90 p-4">
+                <div id="vCrsHeightType" class="text-[11px] uppercase tracking-wider text-violet-400 font-medium">—</div>
+                <div id="vCrsName" class="text-base font-bold text-white mt-1 leading-snug">—</div>
+              </div>
+
+              <dl class="space-y-2.5 text-xs">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Vertical Datum</dt>
+                  <dd id="vCrsDatum" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Vertical Units</dt>
+                  <dd id="vCrsUnits" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Elevation Min / Max</dt>
+                  <dd id="vCrsMinMax" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3">
+                  <dt class="text-slate-400 shrink-0">Mean &plusmn; StdDev</dt>
+                  <dd id="vCrsMeanStd" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+              </dl>
+            </div>
+            <p id="vCrsCitation" class="text-[11px] text-slate-400 bg-slate-950/60 border border-slate-800/70 rounded-lg p-2.5 leading-relaxed">—</p>
+          </div>
+        </div>
+
+        <!-- Interactive Elevation Surface Preview + Technical Tags -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+          <!-- Raster Preview Canvas -->
+          <div class="lg:col-span-7 rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="mountain" class="w-4 h-4 text-sky-400"></i>
+                <h3 class="text-sm font-semibold text-white">Elevation Surface Preview &amp; Probe</h3>
+              </div>
+              <div class="flex items-center gap-2">
+                <label for="paletteSelect" class="text-xs text-slate-400">Ramp:</label>
+                <select id="paletteSelect" class="text-xs bg-slate-950 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500">
+                  <option value="hypso_hillshade">Hypsometric + Hillshade</option>
+                  <option value="hypso">Hypsometric Terrain</option>
+                  <option value="hillshade">Analytical Hillshade</option>
+                  <option value="viridis">Viridis</option>
+                  <option value="magma">Magma</option>
+                  <option value="gray">Grayscale</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="rasterCanvasWrapper" class="relative w-full h-72 sm:h-80 rounded-xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center">
+              <canvas id="demCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+              <div id="rasterPreviewPlaceholder" class="hidden absolute inset-0 flex items-center justify-center p-6 text-center text-xs text-slate-400">
+                Preview unavailable for this band layout or compression.
+              </div>
+            </div>
+
+            <!-- Legend + Live Cursor Probe -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div class="flex items-center gap-2 min-w-0">
+                <span id="legendMin" class="text-[11px] font-mono text-slate-400">—</span>
+                <div id="legendGradient" class="h-2.5 w-32 sm:w-44 rounded-full border border-slate-700"></div>
+                <span id="legendMax" class="text-[11px] font-mono text-slate-400">—</span>
+              </div>
+              <div id="cursorReadout" class="text-[11px] font-mono text-sky-300 bg-slate-950/80 border border-slate-800 rounded-lg px-2.5 py-1.5 truncate">
+                Hover or tap surface to inspect coordinates &amp; Z
+              </div>
+            </div>
+          </div>
+
+          <!-- Decoded GeoKeys & Raw WKT Panel -->
+          <div class="lg:col-span-5 rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="code-2" class="w-4 h-4 text-sky-400"></i>
+                <h3 class="text-sm font-semibold text-white">Decoded GeoKeys &amp; WKT</h3>
+              </div>
+              <span id="geoKeyCount" class="text-[11px] font-mono text-slate-400">0 keys</span>
+            </div>
+
+            <div class="flex-1 overflow-auto max-h-60 rounded-xl bg-slate-950/90 border border-slate-800">
+              <table class="w-full text-left text-xs">
+                <thead class="sticky top-0 bg-slate-900 text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th class="px-3 py-2 font-medium">GeoKey</th>
+                    <th class="px-3 py-2 font-medium">Value / Meaning</th>
+                  </tr>
+                </thead>
+                <tbody id="geoKeyTableBody" class="divide-y divide-slate-800/60 font-mono text-[11px]"></tbody>
+              </table>
+            </div>
+
+            <div>
+              <div class="text-[11px] font-medium text-slate-400 mb-1">Supplementary WKT / GDAL Metadata</div>
+              <pre id="rawWktBlock" class="text-[11px] font-mono text-slate-300 bg-slate-950/90 border border-slate-800 rounded-xl p-3 max-h-28 overflow-auto whitespace-pre-wrap break-all">None detected in file.</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: POINT CLOUD (.LAS / .LAZ) INSPECTOR WORKSPACE                  -->
+    <!-- ===================================================================== -->
+    <section id="lidarWorkspace" class="hidden space-y-6">
+
+      <!-- Point Cloud Drop Zone -->
+      <div id="lidarDropZone" class="group relative rounded-2xl border-2 border-dashed border-slate-700 hover:border-sky-500/80 bg-slate-900/50 hover:bg-slate-900/80 transition-all p-6 sm:p-8 text-center cursor-pointer">
+        <input id="lidarFileInput" type="file" multiple accept=".las,.laz,.prj,.tif,.tiff,.asc" class="hidden" />
+        <div class="flex flex-col items-center justify-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/25 flex items-center justify-center text-sky-400 group-hover:scale-105 transition-transform">
+            <i data-lucide="sparkles" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-sm sm:text-base font-semibold text-slate-100">Drop a Lidar Point Cloud (.las or .laz) here, or <span class="text-sky-400 underline underline-offset-4">browse files</span></p>
+            <p class="text-xs text-slate-400 mt-1">Reads ASPRS LAS 1.0–1.4 Public Headers, VLRs &amp; EVLRs via byte-range slicing (safe for multi-GB tiles). Include an optional <span class="font-mono text-slate-300">.prj</span> file if CRS is external.</p>
+          </div>
+          <div id="lidarLoadingState" class="hidden inline-flex items-center gap-2 text-xs text-sky-300 bg-sky-950/60 border border-sky-800/60 px-3 py-1.5 rounded-full">
+            <span class="w-3 h-3 rounded-full border-2 border-sky-400 border-t-transparent animate-spin"></span>
+            <span id="lidarLoadingText">Slicing LAS/LAZ headers &amp; sampling returns...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Point Cloud Results Container -->
+      <div id="lidarResultsContainer" class="hidden space-y-6">
+
+        <!-- Lidar File Summary Strip -->
+        <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0 mt-0.5">
+              <i data-lucide="radar" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 id="lidarFileName" class="text-base font-bold text-white truncate">—</h2>
+                <span id="lidarFormatBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-slate-800 text-sky-300 border border-slate-700">—</span>
+                <span id="lidarQlBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">—</span>
+              </div>
+              <p id="lidarFileSub" class="text-xs text-slate-400 mt-0.5 font-mono">—</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs shrink-0">
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2">
+              <div class="text-slate-400 text-[11px]">Total Points</div>
+              <div id="lidarTotalPoints" class="font-mono font-semibold text-white mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2">
+              <div class="text-slate-400 text-[11px]">Point Format</div>
+              <div id="lidarPdrf" class="font-mono font-semibold text-slate-100 mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2">
+              <div class="text-slate-400 text-[11px]">Footprint Area</div>
+              <div id="lidarArea" class="font-mono font-semibold text-slate-100 mt-0.5">—</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800/80 rounded-xl px-3 py-2">
+              <div class="text-slate-400 text-[11px]">Creation Date</div>
+              <div id="lidarDate" class="font-mono font-semibold text-slate-100 mt-0.5">—</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Primary 3-Card Metric Grid: Density & Max DEM Res / Horizontal CRS / Vertical CRS -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+          <!-- Card 1: Point Density & Maximum DEM Resolution -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                    <i data-lucide="ruler" class="w-4 h-4"></i>
+                  </div>
+                  <h3 class="text-sm font-semibold text-white">Point Density &amp; Max DEM</h3>
+                </div>
+                <span id="lidarRecGridBadge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">—</span>
+              </div>
+
+              <!-- Hero Maximum Bare-Earth DEM Resolution -->
+              <div class="rounded-xl bg-slate-950/80 border border-slate-800/90 p-4">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">Max Bare-Earth DEM Resolution (2&times; Ground NPS)</div>
+                <div id="lidarMaxDemHero" class="text-2xl sm:text-3xl font-mono font-bold text-emerald-400 mt-1">—</div>
+                <div id="lidarMaxDsmSub" class="text-xs font-mono text-slate-300 mt-1">Theoretical Finest DSM (1&times; All NPS): —</div>
+              </div>
+
+              <!-- Interactive Ground Return % Slider (Active for LAZ or unclassified LAS) -->
+              <div id="groundSliderBox" class="rounded-xl bg-slate-950/70 border border-slate-800/80 p-3 space-y-2">
+                <div class="flex items-center justify-between text-xs">
+                  <span id="groundSliderLabel" class="text-slate-300 font-medium">Ground (Class 2) Return %</span>
+                  <span id="groundPctDisplay" class="font-mono text-sky-300 font-semibold">45%</span>
+                </div>
+                <input id="groundPctSlider" type="range" min="5" max="100" step="1" value="45" class="w-full accent-sky-500 cursor-pointer" />
+                <div id="groundSliderHint" class="text-[11px] text-slate-400">Adjust to reflect canopy cover (e.g., 20% dense forest, 75% open desert).</div>
+              </div>
+
+              <dl class="space-y-2 text-xs">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400">Aggregate Point Density</dt>
+                  <dd id="lidarAllDensity" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400">1st-Return Pulse Density</dt>
+                  <dd id="lidarPulseDensity" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400">Ground Point Density</dt>
+                  <dd id="lidarGroundDensity" class="font-mono text-emerald-300 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400">Nominal Point Spacing (NPS)</dt>
+                  <dd id="lidarNps" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3">
+                  <dt class="text-slate-400">2D Footprint Extent</dt>
+                  <dd id="lidarExtentMeters" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <!-- Card 2: Lidar Horizontal CRS & Datum -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
+                    <i data-lucide="globe-2" class="w-4 h-4"></i>
+                  </div>
+                  <h3 class="text-sm font-semibold text-white">Horizontal CRS &amp; Datum</h3>
+                </div>
+                <span id="lidarHCrsEpsg" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">—</span>
+              </div>
+
+              <div class="rounded-xl bg-slate-950/80 border border-slate-800/90 p-4">
+                <div id="lidarHCrsModel" class="text-[11px] uppercase tracking-wider text-sky-400 font-medium">—</div>
+                <div id="lidarHCrsName" class="text-base font-bold text-white mt-1 leading-snug">—</div>
+              </div>
+
+              <dl class="space-y-2.5 text-xs">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Horizontal Datum</dt>
+                  <dd id="lidarHCrsDatum" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Base Geographic CRS</dt>
+                  <dd id="lidarHCrsBaseGeo" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Ellipsoid</dt>
+                  <dd id="lidarHCrsEllipsoid" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Horizontal Units</dt>
+                  <dd id="lidarHCrsUnits" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3">
+                  <dt class="text-slate-400 shrink-0">CRS Source</dt>
+                  <dd id="lidarCrsSource" class="font-mono text-sky-300 text-right">—</dd>
+                </div>
+              </dl>
+            </div>
+            <div class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-lg p-2.5">
+              <span class="text-slate-400 block mb-0.5 font-sans">2D Bounding Box [minX, minY] &rarr; [maxX, maxY]</span>
+              <span id="lidarBbox" class="break-all">—</span>
+            </div>
+          </div>
+
+          <!-- Card 3: Lidar Vertical CRS & Datum -->
+          <div class="rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <div class="w-8 h-8 rounded-lg bg-violet-500/15 border border-violet-500/30 flex items-center justify-center text-violet-400">
+                    <i data-lucide="arrow-up-down" class="w-4 h-4"></i>
+                  </div>
+                  <h3 class="text-sm font-semibold text-white">Vertical CRS &amp; Datum</h3>
+                </div>
+                <span id="lidarVCrsEpsg" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/30">—</span>
+              </div>
+
+              <div class="rounded-xl bg-slate-950/80 border border-slate-800/90 p-4">
+                <div id="lidarVCrsHeightType" class="text-[11px] uppercase tracking-wider text-violet-400 font-medium">—</div>
+                <div id="lidarVCrsName" class="text-base font-bold text-white mt-1 leading-snug">—</div>
+              </div>
+
+              <dl class="space-y-2.5 text-xs">
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Vertical Datum</dt>
+                  <dd id="lidarVCrsDatum" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Vertical Units</dt>
+                  <dd id="lidarVCrsUnits" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Elevation Range (Z)</dt>
+                  <dd id="lidarZRange" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3 border-b border-slate-800/60 pb-2">
+                  <dt class="text-slate-400 shrink-0">Scale Factor (X,Y,Z)</dt>
+                  <dd id="lidarScaleFactor" class="font-mono text-slate-100 text-right">—</dd>
+                </div>
+                <div class="flex items-start justify-between gap-3">
+                  <dt class="text-slate-400 shrink-0">Generating Software</dt>
+                  <dd id="lidarSoftware" class="font-mono text-slate-100 text-right truncate max-w-[12rem]">—</dd>
+                </div>
+              </dl>
+            </div>
+            <div class="text-[11px] font-mono text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded-lg p-2.5 flex items-center justify-between gap-2">
+              <span class="text-slate-400 font-sans">GPS Time Type</span>
+              <span id="lidarGpsTime">—</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Point Cloud Interactive Preview / Return Distribution + VLRs & WKT -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+          <!-- Lidar Visualization Canvas -->
+          <div class="lg:col-span-7 rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="scan" class="w-4 h-4 text-sky-400"></i>
+                <h3 id="lidarPreviewTitle" class="text-sm font-semibold text-white">Point Cloud Preview &amp; Return Distribution</h3>
+              </div>
+              <div id="lidarColorModeWrap" class="flex items-center gap-2">
+                <label for="lidarColorMode" class="text-xs text-slate-400">Color By:</label>
+                <select id="lidarColorMode" class="text-xs bg-slate-950 border border-slate-700 text-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500">
+                  <option value="elevation">Elevation (Z)</option>
+                  <option value="classification">ASPRS Classification</option>
+                  <option value="intensity">Intensity</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="relative w-full h-72 sm:h-80 rounded-xl overflow-hidden bg-slate-950 border border-slate-800">
+              <canvas id="lidarCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+            </div>
+
+            <!-- Return Breakdown / Class Chips + Live Probe -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+              <div id="lidarLegendBar" class="flex flex-wrap items-center gap-2 text-[11px] text-slate-300"></div>
+              <div id="lidarCursorReadout" class="text-[11px] font-mono text-sky-300 bg-slate-950/80 border border-slate-800 rounded-lg px-2.5 py-1.5 truncate">
+                Hover or tap preview to inspect sampled points
+              </div>
+            </div>
+          </div>
+
+          <!-- VLRs / EVLRs & OGC WKT Panel -->
+          <div class="lg:col-span-5 rounded-2xl bg-slate-900/80 border border-slate-800 p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="database" class="w-4 h-4 text-sky-400"></i>
+                <h3 class="text-sm font-semibold text-white">VLRs / EVLRs &amp; WKT</h3>
+              </div>
+              <span id="lidarVlrCount" class="text-[11px] font-mono text-slate-400">0 records</span>
+            </div>
+
+            <div class="flex-1 overflow-auto max-h-56 rounded-xl bg-slate-950/90 border border-slate-800">
+              <table class="w-full text-left text-xs">
+                <thead class="sticky top-0 bg-slate-900 text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th class="px-3 py-2 font-medium">User ID / Record</th>
+                    <th class="px-3 py-2 font-medium">Size &amp; Description</th>
+                  </tr>
+                </thead>
+                <tbody id="lidarVlrTableBody" class="divide-y divide-slate-800/60 font-mono text-[11px]"></tbody>
+              </table>
+            </div>
+
+            <div>
+              <div class="text-[11px] font-medium text-slate-400 mb-1">OGC WKT / CRS Definition</div>
+              <pre id="lidarWktBlock" class="text-[11px] font-mono text-slate-300 bg-slate-950/90 border border-slate-800 rounded-xl p-3 max-h-32 overflow-auto whitespace-pre-wrap break-all">No embedded WKT found.</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Subtle Footer -->
+  <footer class="border-t border-slate-900 py-4 text-center text-[11px] text-slate-500">
+    Utah Geological Survey &bull; GeoTIFF, Esri ASCII &amp; ASPRS LAS/LAZ Metadata Inspector
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. GLOBAL STATE & EPSG / ASPRS REFERENCE CATALOGS
+    // =========================================================================
+
+    let activeMainTab = 'raster';
+    let currentMetadataReport = null;
+    let currentPreviewData = null;
+    let currentLidarReport = null;
+    let currentLidarSample = null;
+    let userGroundFractionOverride = null;
+
+    // Linear Unit EPSG Lookup (GeoTIFF ProjLinearUnitsGeoKey / VerticalUnitsGeoKey)
+    const LINEAR_UNITS = {
+      9001: { name: 'Meters (m)', short: 'm', toMeters: 1.0 },
+      9002: { name: 'International Feet (ft)', short: 'ft', toMeters: 0.3048 },
+      9003: { name: 'US Survey Feet (ftUS)', short: 'ftUS', toMeters: 1200 / 3937 },
+      9005: { name: 'Clarke Feet', short: 'ftCla', toMeters: 0.3047972654 },
+      9014: { name: 'Fathoms', short: 'fath', toMeters: 1.8288 },
+      9030: { name: 'Nautical Miles', short: 'NM', toMeters: 1852.0 },
+      9036: { name: 'Kilometers (km)', short: 'km', toMeters: 1000.0 }
+    };
+
+    // Angular Unit EPSG Lookup
+    const ANGULAR_UNITS = {
+      9101: { name: 'Radians', short: 'rad' },
+      9102: { name: 'Degrees (deg)', short: 'deg' },
+      9103: { name: 'Arc-Minutes', short: 'arcmin' },
+      9104: { name: 'Arc-Seconds', short: 'arcsec' }
+    };
+
+    // Geographic CRS & Geodetic Datum Lookup
+    const GEOGRAPHIC_CRS = {
+      4326: { name: 'WGS 84', datum: 'World Geodetic System 1984', ellipsoid: 'WGS 84 (a=6378137m, 1/f=298.257223563)' },
+      4269: { name: 'NAD83', datum: 'North American Datum 1983', ellipsoid: 'GRS 1980 (a=6378137m, 1/f=298.257222101)' },
+      6318: { name: 'NAD83(2011)', datum: 'NAD83 (National Spatial Reference System 2011)', ellipsoid: 'GRS 1980 (a=6378137m, 1/f=298.257222101)' },
+      4152: { name: 'NAD83(HARN)', datum: 'NAD83 (High Accuracy Reference Network)', ellipsoid: 'GRS 1980' },
+      4267: { name: 'NAD27', datum: 'North American Datum 1927', ellipsoid: 'Clarke 1866' },
+      4258: { name: 'ETRS89', datum: 'European Terrestrial Reference System 1989', ellipsoid: 'GRS 1980' },
+      4979: { name: 'WGS 84 (3D)', datum: 'World Geodetic System 1984', ellipsoid: 'WGS 84' }
+    };
+
+    const GEODETIC_DATUMS = {
+      6326: { name: 'World Geodetic System 1984 (WGS84)', ellipsoid: 'WGS 84' },
+      6269: { name: 'North American Datum 1983 (NAD83)', ellipsoid: 'GRS 1980' },
+      1116: { name: 'NAD83 (National Spatial Reference System 2011)', ellipsoid: 'GRS 1980' },
+      6152: { name: 'NAD83 (HARN)', ellipsoid: 'GRS 1980' },
+      6267: { name: 'North American Datum 1927 (NAD27)', ellipsoid: 'Clarke 1866' },
+      6258: { name: 'European Terrestrial Reference System 1989', ellipsoid: 'GRS 1980' }
+    };
+
+    // Vertical CRS & Vertical Datum Lookup
+    const VERTICAL_CRS = {
+      5703: { name: 'NAVD88 height (m)', datum: 'North American Vertical Datum 1988 (NAVD88)', heightType: 'Orthometric (Gravity-Related)', unitCode: 9001 },
+      6360: { name: 'NAVD88 height (ftUS)', datum: 'North American Vertical Datum 1988 (NAVD88)', heightType: 'Orthometric (Gravity-Related)', unitCode: 9003 },
+      8228: { name: 'NAVD88 height (ft)', datum: 'North American Vertical Datum 1988 (NAVD88)', heightType: 'Orthometric (Gravity-Related)', unitCode: 9002 },
+      5702: { name: 'NGVD29 height (ftUS)', datum: 'National Geodetic Vertical Datum 1929 (NGVD29)', heightType: 'Orthometric (Gravity-Related)', unitCode: 9003 },
+      5773: { name: 'EGM96 height', datum: 'EGM96 Geoid', heightType: 'Orthometric (Geoid-Referenced)', unitCode: 9001 },
+      3855: { name: 'EGM2008 height', datum: 'EGM2008 Geoid', heightType: 'Orthometric (Geoid-Referenced)', unitCode: 9001 },
+      6647: { name: 'CGVD2013(CGG2013) height', datum: 'Canadian Geodetic Vertical Datum of 2013', heightType: 'Orthometric (Gravity-Related)', unitCode: 9001 },
+      5714: { name: 'Mean Sea Level height', datum: 'Mean Sea Level (MSL)', heightType: 'Orthometric (Gravity-Related)', unitCode: 9001 },
+      5715: { name: 'Mean Sea Level depth', datum: 'Mean Sea Level (MSL)', heightType: 'Depth (Gravity-Related)', unitCode: 9001 },
+      4979: { name: 'WGS 84 Ellipsoidal Height', datum: 'WGS 84 Ellipsoid', heightType: 'Ellipsoidal Height', unitCode: 9001 },
+      6319: { name: 'NAD83(2011) Ellipsoidal Height', datum: 'GRS 1980 / NAD83(2011) Ellipsoid', heightType: 'Ellipsoidal Height', unitCode: 9001 }
+    };
+
+    const VERTICAL_DATUMS = {
+      5103: 'North American Vertical Datum 1988 (NAVD88)',
+      5102: 'National Geodetic Vertical Datum 1929 (NGVD29)',
+      5171: 'EGM96 Geoid',
+      1027: 'EGM2008 Geoid',
+      1127: 'Canadian Geodetic Vertical Datum of 2013 (CGVD2013)',
+      5100: 'Mean Sea Level (MSL)',
+      5030: 'WGS 84 Ellipsoid',
+      5019: 'GRS 1980 Ellipsoid'
+    };
+
+    // Common Projected CRS Lookup (Utah State Plane, UTM Zones, Web Mercator, Albers)
+    const PROJECTED_CRS_SPECIAL = {
+      3857: { name: 'WGS 84 / Pseudo-Mercator', baseGeo: 4326, unitCode: 9001 },
+      5070: { name: 'NAD83 / Conus Albers', baseGeo: 4269, unitCode: 9001 },
+      6350: { name: 'NAD83(2011) / Conus Albers', baseGeo: 6318, unitCode: 9001 },
+      // Utah State Plane (Meters)
+      32142: { name: 'NAD83 / Utah North', baseGeo: 4269, unitCode: 9001 },
+      32143: { name: 'NAD83 / Utah Central', baseGeo: 4269, unitCode: 9001 },
+      32144: { name: 'NAD83 / Utah South', baseGeo: 4269, unitCode: 9001 },
+      6587: { name: 'NAD83(2011) / Utah North', baseGeo: 6318, unitCode: 9001 },
+      6589: { name: 'NAD83(2011) / Utah Central', baseGeo: 6318, unitCode: 9001 },
+      6591: { name: 'NAD83(2011) / Utah South', baseGeo: 6318, unitCode: 9001 },
+      // Utah State Plane (US Survey Feet & International Feet)
+      3560: { name: 'NAD83 / Utah North (ftUS)', baseGeo: 4269, unitCode: 9003 },
+      3566: { name: 'NAD83 / Utah Central (ftUS)', baseGeo: 4269, unitCode: 9003 },
+      3567: { name: 'NAD83 / Utah South (ftUS)', baseGeo: 4269, unitCode: 9003 },
+      6588: { name: 'NAD83(2011) / Utah North (ftUS)', baseGeo: 6318, unitCode: 9003 },
+      6590: { name: 'NAD83(2011) / Utah Central (ftUS)', baseGeo: 6318, unitCode: 9003 },
+      6592: { name: 'NAD83(2011) / Utah South (ftUS)', baseGeo: 6318, unitCode: 9003 },
+      2281: { name: 'NAD83 / Utah Central (ftUS)', baseGeo: 4269, unitCode: 9003 },
+      2280: { name: 'NAD83 / Utah North (ftUS)', baseGeo: 4269, unitCode: 9003 },
+      2282: { name: 'NAD83 / Utah South (ftUS)', baseGeo: 4269, unitCode: 9003 }
+    };
+
+    // ASPRS Standard Lidar Point Classes
+    const ASPRS_CLASSES = {
+      0: { name: 'Created / Never Classified', color: '#94a3b8' },
+      1: { name: 'Unclassified', color: '#cbd5e1' },
+      2: { name: 'Ground', color: '#d97706' },
+      3: { name: 'Low Vegetation', color: '#84cc16' },
+      4: { name: 'Medium Vegetation', color: '#22c55e' },
+      5: { name: 'High Vegetation', color: '#15803d' },
+      6: { name: 'Building', color: '#ef4444' },
+      7: { name: 'Low Point (Noise)', color: '#a855f7' },
+      9: { name: 'Water', color: '#0ea5e9' },
+      10: { name: 'Rail', color: '#eab308' },
+      11: { name: 'Road Surface', color: '#64748b' },
+      13: { name: 'Wire - Guard', color: '#f97316' },
+      14: { name: 'Wire - Conductor', color: '#fb923c' },
+      17: { name: 'Bridge Deck', color: '#ec4899' },
+      18: { name: 'High Noise', color: '#c084fc' }
+    };
+
+    // Elevation Color Palettes
+    const PALETTES = {
+      hypso: [
+        [0.0, [28, 78, 128]],
+        [0.18, [46, 134, 95]],
+        [0.42, [147, 196, 102]],
+        [0.65, [217, 180, 108]],
+        [0.84, [166, 112, 82]],
+        [1.0, [245, 245, 248]]
+      ],
+      viridis: [
+        [0.0, [68, 1, 84]],
+        [0.25, [59, 82, 139]],
+        [0.5, [33, 145, 140]],
+        [0.75, [94, 201, 98]],
+        [1.0, [253, 231, 37]]
+      ],
+      magma: [
+        [0.0, [0, 0, 4]],
+        [0.25, [81, 18, 124]],
+        [0.5, [183, 55, 121]],
+        [0.75, [252, 137, 97]],
+        [1.0, [252, 253, 191]]
+      ],
+      gray: [
+        [0.0, [18, 22, 28]],
+        [1.0, [245, 248, 252]]
+      ]
+    };
+
+    // =========================================================================
+    // 2. UTILITY & GEODESY HELPERS
+    // =========================================================================
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-100',
+        info: 'bg-slate-900/95 border-sky-500/40 text-slate-100'
+      };
+      el.className = `pointer-events-auto text-xs font-medium px-3.5 py-2.5 rounded-xl border shadow-xl backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    function formatBytes(bytes) {
+      if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      let i = 0;
+      let val = bytes;
+      while (val >= 1024 && i < units.length - 1) {
+        val /= 1024;
+        i++;
+      }
+      return `${val.toFixed(i === 0 ? 0 : 2)} ${units[i]}`;
+    }
+
+    function formatNum(val, decimals = 2) {
+      if (val === null || val === undefined || !Number.isFinite(val)) return '—';
+      if (Math.abs(val) > 0 && Math.abs(val) < 0.0001) return val.toExponential(3);
+      return Number(val).toLocaleString('en-US', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: decimals
+      });
+    }
+
+    /**
+     * Resolves Projected EPSG codes dynamically (including all WGS84, NAD83, and NAD83(2011) UTM zones).
+     */
+    function lookupProjectedEPSG(code) {
+      if (!code || code === 32767) return null;
+      if (PROJECTED_CRS_SPECIAL[code]) return PROJECTED_CRS_SPECIAL[code];
+
+      // WGS 84 / UTM North (32601–32660) & South (32701–32760)
+      if (code >= 32601 && code <= 32660) {
+        return { name: `WGS 84 / UTM zone ${code - 32600}N`, baseGeo: 4326, unitCode: 9001 };
+      }
+      if (code >= 32701 && code <= 32760) {
+        return { name: `WGS 84 / UTM zone ${code - 32700}S`, baseGeo: 4326, unitCode: 9001 };
+      }
+      // NAD83 / UTM zones 1N–23N (26901–26923)
+      if (code >= 26901 && code <= 26923) {
+        return { name: `NAD83 / UTM zone ${code - 26900}N`, baseGeo: 4269, unitCode: 9001 };
+      }
+      // NAD83(2011) / UTM zones 1N–19N (6330–6348 => Zone = code - 6330 + 1)
+      if (code >= 6330 && code <= 6348) {
+        return { name: `NAD83(2011) / UTM zone ${code - 6329}N`, baseGeo: 6318, unitCode: 9001 };
+      }
+      // NAD27 / UTM zones 1N–22N (26701–26722)
+      if (code >= 26701 && code <= 26722) {
+        return { name: `NAD27 / UTM zone ${code - 26700}N`, baseGeo: 4267, unitCode: 9001 };
+      }
+      // ETRS89 / UTM zones 28N–38N (25828–25838)
+      if (code >= 25828 && code <= 25838) {
+        return { name: `ETRS89 / UTM zone ${code - 25800}N`, baseGeo: 4258, unitCode: 9001 };
+      }
+      return null;
+    }
+
+    /**
+     * Computes meters per degree of latitude and longitude on the WGS84/GRS80 ellipsoid at a given latitude.
+     */
+    function metersPerDegreeAtLat(latDeg) {
+      const phi = (latDeg * Math.PI) / 180;
+      const mPerDegLat = 111132.92 - 559.82 * Math.cos(2 * phi) + 1.175 * Math.cos(4 * phi) - 0.0023 * Math.cos(6 * phi);
+      const mPerDegLon = 111412.84 * Math.cos(phi) - 93.5 * Math.cos(3 * phi) + 0.118 * Math.cos(5 * phi);
+      return { mPerDegLat, mPerDegLon: Math.max(mPerDegLon, 0.001) };
+    }
+
+    function samplePalette(paletteName, t) {
+      const stops = PALETTES[paletteName] || PALETTES.hypso;
+      const clamped = Math.max(0, Math.min(1, t));
+      for (let i = 0; i < stops.length - 1; i++) {
+        const [p0, c0] = stops[i];
+        const [p1, c1] = stops[i + 1];
+        if (clamped >= p0 && clamped <= p1) {
+          const f = (clamped - p0) / (p1 - p0 || 1);
+          return [
+            Math.round(c0[0] + (c1[0] - c0[0]) * f),
+            Math.round(c0[1] + (c1[1] - c0[1]) * f),
+            Math.round(c0[2] + (c1[2] - c0[2]) * f)
+          ];
+        }
+      }
+      return stops[stops.length - 1][1];
+    }
+
+    function decodeGeoKeyMeaning(key, val) {
+      if (key === 'GTModelTypeGeoKey') {
+        return { 1: 'ModelTypeProjected', 2: 'ModelTypeGeographic', 3: 'ModelTypeGeocentric' }[val] || '';
+      }
+      if (key === 'GTRasterTypeGeoKey') {
+        return { 1: 'RasterPixelIsArea', 2: 'RasterPixelIsPoint' }[val] || '';
+      }
+      if (key === 'ProjectedCSTypeGeoKey') {
+        const p = lookupProjectedEPSG(val);
+        return p ? p.name : (val === 32767 ? 'User-Defined' : '');
+      }
+      if (key === 'GeographicTypeGeoKey') {
+        return GEOGRAPHIC_CRS[val]?.name || '';
+      }
+      if (key === 'GeogGeodeticDatumGeoKey') {
+        return GEODETIC_DATUMS[val]?.name || '';
+      }
+      if (key === 'VerticalCSTypeGeoKey') {
+        return VERTICAL_CRS[val]?.name || '';
+      }
+      if (key === 'VerticalDatumGeoKey') {
+        return VERTICAL_DATUMS[val] || '';
+      }
+      if (key === 'ProjLinearUnitsGeoKey' || key === 'VerticalUnitsGeoKey') {
+        return LINEAR_UNITS[val]?.name || '';
+      }
+      if (key === 'GeogAngularUnitsGeoKey') {
+        return ANGULAR_UNITS[val]?.name || '';
+      }
+      return '';
+    }
+
+    // =========================================================================
+    // 3. WKT (1 & 2) & GEOKEY CRS DECODING ENGINE (SHARED BY RASTER & LIDAR)
+    // =========================================================================
+
+    /**
+     * Parses OGC WKT1 / WKT2 strings (from .prj, GeoTIFF citations, or LAS VLR 2112)
+     * into structured Horizontal and Vertical CRS + Datum descriptors.
+     */
+    function parseWktCrs(wktStr) {
+      if (!wktStr || typeof wktStr !== 'string') return null;
+      const wkt = wktStr.trim();
+      if (!wkt || (!wkt.includes('[') && !wkt.includes('CRS') && !wkt.includes('CS'))) return null;
+
+      const isCompound = /COMPD_CS|COMPOUNDCRS/i.test(wkt);
+      const isProjected = /PROJCS|PROJCRS/i.test(wkt);
+      const isGeographic = !isProjected && /GEOGCS|GEOGCRS/i.test(wkt);
+
+      // Extract Horizontal CRS Name
+      const hNameMatch = wkt.match(/(?:PROJCS|PROJCRS|GEOGCS|GEOGCRS)\s*\[\s*"([^"]+)"/i);
+      const baseGeoMatch = wkt.match(/(?:GEOGCS|GEOGCRS|BASEGEOGCRS)\s*\[\s*"([^"]+)"/i);
+      const datumMatch = wkt.match(/(?:DATUM|ENSEMBLE)\s*\[\s*"([^"]+)"/i);
+      const ellipMatch = wkt.match(/(?:SPHEROID|ELLIPSOID)\s*\[\s*"([^"]+)"/i);
+
+      // Extract Vertical CRS block if present
+      let vBlock = '';
+      const vIdx = wkt.search(/VERT_CS|VERTCRS/i);
+      if (vIdx !== -1) {
+        vBlock = wkt.slice(vIdx);
+      }
+      const hBlock = vIdx !== -1 ? wkt.slice(0, vIdx) : wkt;
+
+      // Extract Horizontal EPSG code (prefer last AUTHORITY/ID inside hBlock that isn't unit/datum)
+      let hEpsg = null;
+      const projAuthMatch = hBlock.match(/(?:AUTHORITY|ID)\s*\[\s*"EPSG"\s*,\s*"?(\d+)"?\s*\]\s*\]\s*(?:,|$)/i);
+      if (projAuthMatch) {
+        hEpsg = parseInt(projAuthMatch[1], 10);
+      } else {
+        const allAuth = [...hBlock.matchAll(/(?:AUTHORITY|ID)\s*\[\s*"EPSG"\s*,\s*"?(\d+)"?\s*\]/gi)];
+        if (allAuth.length > 0) {
+          const candidate = parseInt(allAuth[allAuth.length - 1][1], 10);
+          if (!LINEAR_UNITS[candidate] && !ANGULAR_UNITS[candidate]) hEpsg = candidate;
+        }
+      }
+
+      // Extract Horizontal Unit
+      let hUnit = isProjected ? LINEAR_UNITS[9001] : ANGULAR_UNITS[9102];
+      if (isProjected) {
+        const unitMatch = hBlock.match(/(?:LENGTHUNIT|UNIT)\s*\[\s*"([^"]+)"\s*,\s*([0-9.eE+-]+)/gi);
+        if (unitMatch && unitMatch.length > 0) {
+          const lastU = unitMatch[unitMatch.length - 1];
+          const uParts = lastU.match(/\[\s*"([^"]+)"\s*,\s*([0-9.eE+-]+)/i);
+          if (uParts) {
+            const uName = uParts[1].toLowerCase();
+            const factor = parseFloat(uParts[2]);
+            if (uName.includes('us') || Math.abs(factor - 1200 / 3937) < 1e-6) {
+              hUnit = LINEAR_UNITS[9003];
+            } else if (uName.includes('foot') || uName.includes('feet') || Math.abs(factor - 0.3048) < 1e-5) {
+              hUnit = LINEAR_UNITS[9002];
+            } else if (uName.includes('meter') || uName.includes('metre') || Math.abs(factor - 1) < 1e-5) {
+              hUnit = LINEAR_UNITS[9001];
+            } else if (Number.isFinite(factor) && factor > 0) {
+              hUnit = { name: `${uParts[1]}`, short: uParts[1], toMeters: factor };
+            }
+          }
+        }
+      }
+
+      // Extract Vertical CRS & Datum from vBlock
+      let vCrs = null;
+      if (vBlock) {
+        const vNameMatch = vBlock.match(/(?:VERT_CS|VERTCRS)\s*\[\s*"([^"]+)"/i);
+        const vDatumMatch = vBlock.match(/(?:VERT_DATUM|VDATUM|VERTICALDATUM)\s*\[\s*"([^"]+)"/i);
+        const vAuthAll = [...vBlock.matchAll(/(?:AUTHORITY|ID)\s*\[\s*"EPSG"\s*,\s*"?(\d+)"?\s*\]/gi)];
+        let vEpsg = null;
+        if (vAuthAll.length > 0) {
+          const cand = parseInt(vAuthAll[vAuthAll.length - 1][1], 10);
+          if (!LINEAR_UNITS[cand]) vEpsg = cand;
+        }
+        let vUnit = LINEAR_UNITS[9001];
+        const vUnitMatch = vBlock.match(/(?:LENGTHUNIT|UNIT)\s*\[\s*"([^"]+)"\s*,\s*([0-9.eE+-]+)/i);
+        if (vUnitMatch) {
+          const vu = vUnitMatch[1].toLowerCase();
+          const vf = parseFloat(vUnitMatch[2]);
+          if (vu.includes('us') || Math.abs(vf - 1200 / 3937) < 1e-6) vUnit = LINEAR_UNITS[9003];
+          else if (vu.includes('foot') || vu.includes('feet') || Math.abs(vf - 0.3048) < 1e-5) vUnit = LINEAR_UNITS[9002];
+        }
+        const vName = vNameMatch ? vNameMatch[1] : (VERTICAL_CRS[vEpsg]?.name || 'Embedded Vertical CRS');
+        const vDatum = vDatumMatch ? vDatumMatch[1] : (VERTICAL_CRS[vEpsg]?.datum || inferVerticalDatumFromText(vName));
+        const isEllip = /ellipsoid/i.test(`${vName} ${vDatum}`);
+        vCrs = {
+          name: vName,
+          epsg: vEpsg,
+          datum: vDatum,
+          heightType: isEllip ? 'Ellipsoidal Height' : 'Orthometric (Gravity-Related)',
+          units: vUnit.name,
+          unitShort: vUnit.short,
+          citation: isCompound ? 'Decoded from Compound OGC WKT' : 'Decoded from Vertical WKT'
+        };
+      } else {
+        // Check if WKT mentions NAVD88 / EGM / Ellipsoidal in a citation string
+        const inferred = inferVerticalFromString(wkt);
+        if (inferred) vCrs = inferred;
+      }
+
+      const hLookup = hEpsg ? (lookupProjectedEPSG(hEpsg) || GEOGRAPHIC_CRS[hEpsg]) : null;
+      const baseGeoInfo = hLookup?.baseGeo ? GEOGRAPHIC_CRS[hLookup.baseGeo] : null;
+
+      return {
+        horizontalCRS: {
+          modelType: isProjected ? 'Projected CRS (2D Planar)' : (isGeographic ? 'Geographic CRS (Lat / Lon)' : 'Coordinate Reference System'),
+          name: hNameMatch ? hNameMatch[1] : (hLookup?.name || 'WKT-Defined CRS'),
+          epsg: hEpsg,
+          datum: datumMatch ? datumMatch[1] : (baseGeoInfo?.datum || hLookup?.datum || 'See WKT Definition'),
+          baseGeographicCRS: baseGeoMatch ? baseGeoMatch[1] : (baseGeoInfo?.name || (isGeographic && hNameMatch ? hNameMatch[1] : '—')),
+          ellipsoid: ellipMatch ? ellipMatch[1] : (baseGeoInfo?.ellipsoid || hLookup?.ellipsoid || '—'),
+          units: hUnit.name,
+          unitShort: hUnit.short,
+          toMeters: hUnit.toMeters || null,
+          isGeographic
+        },
+        verticalCRS: vCrs
+      };
+    }
+
+    function inferVerticalDatumFromText(text) {
+      if (!text) return 'Unspecified';
+      if (/NAVD\s*88|North American Vertical Datum 1988/i.test(text)) return 'North American Vertical Datum 1988 (NAVD88)';
+      if (/NGVD\s*29|1929/i.test(text)) return 'National Geodetic Vertical Datum 1929 (NGVD29)';
+      if (/EGM\s*2008|EGM08/i.test(text)) return 'EGM2008 Geoid';
+      if (/EGM\s*96/i.test(text)) return 'EGM96 Geoid';
+      if (/CGVD\s*2013/i.test(text)) return 'Canadian Geodetic Vertical Datum 2013 (CGVD2013)';
+      if (/GEOID\s*18/i.test(text)) return 'NAVD88 (GEOID18)';
+      if (/GEOID\s*12/i.test(text)) return 'NAVD88 (GEOID12B)';
+      if (/ellipsoid/i.test(text)) return 'Ellipsoidal Reference Surface';
+      return 'See Vertical Citation';
+    }
+
+    function inferVerticalFromString(str) {
+      if (!str) return null;
+      const match = str.match(/(NAVD\s*88|NGVD\s*29|EGM\s*2008|EGM\s*96|CGVD\s*2013|GEOID\s*18|GEOID\s*12[AB]?)/i);
+      if (!match) return null;
+      const tag = match[1].toUpperCase().replace(/\s+/g, '');
+      const datum = inferVerticalDatumFromText(tag);
+      const isFtUs = /ftUS|US\s*survey\s*foot/i.test(str);
+      const unit = isFtUs ? LINEAR_UNITS[9003] : LINEAR_UNITS[9001];
+      return {
+        name: `${tag} height`,
+        epsg: tag === 'NAVD88' ? (isFtUs ? 6360 : 5703) : (tag === 'EGM96' ? 5773 : (tag === 'EGM2008' ? 3855 : null)),
+        datum,
+        heightType: 'Orthometric (Gravity-Related)',
+        units: unit.name,
+        unitShort: unit.short,
+        citation: `Inferred from metadata citation ("${match[0]}")`
+      };
+    }
+
+    /**
+     * Decodes GeoTIFF GeoKeys object (from geotiff.js or LAS GeoKeyDirectory VLR 34735)
+     * into standardized Horizontal and Vertical CRS descriptors.
+     */
+    function decodeGeoKeysToCrs(geoKeys, fallbackWktStr = '') {
+      const gk = geoKeys || {};
+      const modelTypeCode = gk.GTModelTypeGeoKey;
+      const projCode = gk.ProjectedCSTypeGeoKey;
+      const geoCode = gk.GeographicTypeGeoKey;
+      const datumCode = gk.GeogGeodeticDatumGeoKey;
+      const linearUnitCode = gk.ProjLinearUnitsGeoKey;
+      const angularUnitCode = gk.GeogAngularUnitsGeoKey;
+      const citation = [gk.GTCitationGeoKey, gk.PCSCitationGeoKey, gk.GeogCitationGeoKey].filter(Boolean).join(' | ');
+
+      const parsedWkt = parseWktCrs(fallbackWktStr);
+      const isGeographic = modelTypeCode === 2 || (!projCode && !!geoCode);
+
+      // Horizontal CRS
+      let hName = 'Unspecified CRS';
+      let hEpsg = null;
+      let hDatum = 'Unspecified';
+      let hBaseGeo = '—';
+      let hEllipsoid = '—';
+      let hUnit = isGeographic ? (ANGULAR_UNITS[angularUnitCode] || ANGULAR_UNITS[9102]) : (LINEAR_UNITS[linearUnitCode] || LINEAR_UNITS[9001]);
+
+      if (isGeographic) {
+        const gInfo = GEOGRAPHIC_CRS[geoCode];
+        hEpsg = geoCode && geoCode !== 32767 ? geoCode : null;
+        hName = gInfo?.name || gk.GeogCitationGeoKey || gk.GTCitationGeoKey || (hEpsg ? `Geographic EPSG:${hEpsg}` : 'Geographic CRS');
+        hDatum = gInfo?.datum || GEODETIC_DATUMS[datumCode]?.name || 'Unspecified Datum';
+        hBaseGeo = hName;
+        hEllipsoid = gInfo?.ellipsoid || GEODETIC_DATUMS[datumCode]?.ellipsoid || 'WGS 84 / GRS 1980';
+      } else if (projCode && projCode !== 32767) {
+        const pInfo = lookupProjectedEPSG(projCode);
+        hEpsg = projCode;
+        hName = pInfo?.name || gk.PCSCitationGeoKey || gk.GTCitationGeoKey || `Projected EPSG:${projCode}`;
+        const baseG = GEOGRAPHIC_CRS[pInfo?.baseGeo || geoCode];
+        hBaseGeo = baseG?.name || (geoCode ? `EPSG:${geoCode}` : '—');
+        hDatum = baseG?.datum || GEODETIC_DATUMS[datumCode]?.name || 'Unspecified Datum';
+        hEllipsoid = baseG?.ellipsoid || GEODETIC_DATUMS[datumCode]?.ellipsoid || '—';
+        if (!linearUnitCode && pInfo?.unitCode && LINEAR_UNITS[pInfo.unitCode]) {
+          hUnit = LINEAR_UNITS[pInfo.unitCode];
+        }
+      } else if (parsedWkt?.horizontalCRS) {
+        Object.assign({ }, parsedWkt.horizontalCRS);
+        hName = parsedWkt.horizontalCRS.name;
+        hEpsg = parsedWkt.horizontalCRS.epsg;
+        hDatum = parsedWkt.horizontalCRS.datum;
+        hBaseGeo = parsedWkt.horizontalCRS.baseGeographicCRS;
+        hEllipsoid = parsedWkt.horizontalCRS.ellipsoid;
+        hUnit = {
+          name: parsedWkt.horizontalCRS.units,
+          short: parsedWkt.horizontalCRS.unitShort,
+          toMeters: parsedWkt.horizontalCRS.toMeters
+        };
+      } else if (citation) {
+        hName = citation.split('|')[0].trim();
+        if (GEOGRAPHIC_CRS[geoCode]) {
+          hBaseGeo = GEOGRAPHIC_CRS[geoCode].name;
+          hDatum = GEOGRAPHIC_CRS[geoCode].datum;
+          hEllipsoid = GEOGRAPHIC_CRS[geoCode].ellipsoid;
+        }
+      }
+
+      // If WKT has richer datum/name details when GeoKeys used 32767 (User-Defined)
+      if (parsedWkt?.horizontalCRS) {
+        if (hDatum === 'Unspecified' || hDatum === 'Unspecified Datum') hDatum = parsedWkt.horizontalCRS.datum;
+        if (hEllipsoid === '—') hEllipsoid = parsedWkt.horizontalCRS.ellipsoid;
+        if (hBaseGeo === '—') hBaseGeo = parsedWkt.horizontalCRS.baseGeographicCRS;
+        if (!hEpsg && parsedWkt.horizontalCRS.epsg) hEpsg = parsedWkt.horizontalCRS.epsg;
+      }
+
+      const horizontalCRS = {
+        modelType: isGeographic ? 'Geographic CRS (Lat / Lon)' : (modelTypeCode === 3 ? 'Geocentric CRS' : 'Projected CRS (2D Planar)'),
+        name: hName,
+        epsg: hEpsg,
+        datum: hDatum,
+        baseGeographicCRS: hBaseGeo,
+        ellipsoid: hEllipsoid,
+        units: hUnit.name,
+        unitShort: hUnit.short,
+        toMeters: isGeographic ? null : (hUnit.toMeters || 1.0),
+        isGeographic
+      };
+
+      // Vertical CRS
+      const vCode = gk.VerticalCSTypeGeoKey;
+      const vDatumCode = gk.VerticalDatumGeoKey;
+      const vUnitCode = gk.VerticalUnitsGeoKey;
+      const vCitation = gk.VerticalCitationGeoKey || '';
+
+      let verticalCRS = null;
+      if (vCode || vDatumCode || vCitation) {
+        const vInfo = VERTICAL_CRS[vCode];
+        const vUnit = LINEAR_UNITS[vUnitCode] || (vInfo?.unitCode ? LINEAR_UNITS[vInfo.unitCode] : LINEAR_UNITS[9001]);
+        const vName = vInfo?.name || vCitation || (vCode && vCode !== 32767 ? `Vertical EPSG:${vCode}` : 'Tagged Vertical CRS');
+        const vDatum = vInfo?.datum || VERTICAL_DATUMS[vDatumCode] || inferVerticalDatumFromText(vCitation || citation);
+        const isEllip = /ellipsoid/i.test(`${vName} ${vDatum}`);
+        verticalCRS = {
+          name: vName,
+          epsg: vCode && vCode !== 32767 ? vCode : null,
+          datum: vDatum,
+          heightType: vInfo?.heightType || (isEllip ? 'Ellipsoidal Height' : 'Orthometric (Gravity-Related)'),
+          units: vUnit.name,
+          unitShort: vUnit.short,
+          citation: vCitation || (vInfo ? `Decoded via VerticalCSTypeGeoKey (${vCode})` : 'Decoded from GeoTIFF Vertical Keys')
+        };
+      } else if (parsedWkt?.verticalCRS) {
+        verticalCRS = parsedWkt.verticalCRS;
+      } else {
+        const fromCit = inferVerticalFromString(citation);
+        if (fromCit) {
+          verticalCRS = fromCit;
+        } else {
+          verticalCRS = {
+            name: 'Not Explicitly Tagged',
+            epsg: null,
+            datum: 'Unspecified Vertical Datum',
+            heightType: 'Unknown (Verify Source Metadata)',
+            units: horizontalCRS.isGeographic ? 'Assumed Meters (m)' : horizontalCRS.units,
+            unitShort: horizontalCRS.isGeographic ? 'm' : horizontalCRS.unitShort,
+            citation: 'No VerticalCSTypeGeoKey, VerticalDatumGeoKey, or Compound WKT found in header.'
+          };
+        }
+      }
+
+      return { horizontalCRS, verticalCRS };
+    }
+
+    // =========================================================================
+    // 4. RASTER / DEM PARSING (GEOTIFF & ESRI ASCII GRID)
+    // =========================================================================
+
+    async function handleRasterFiles(fileList) {
+      const files = Array.from(fileList);
+      const prjFile = files.find(f => f.name.toLowerCase().endsWith('.prj'));
+      const rasterFile = files.find(f => /\.(tif|tiff|gtiff|asc)$/i.test(f.name));
+      if (!rasterFile) {
+        showToast('Please select a .tif, .tiff, or .asc raster file.', 'error');
+        return;
+      }
+
+      const loadBox = document.getElementById('rasterLoadingState');
+      const loadTxt = document.getElementById('rasterLoadingText');
+      loadBox.classList.remove('hidden');
+      loadTxt.textContent = `Parsing ${rasterFile.name}...`;
+
+      try {
+        let companionWkt = '';
+        if (prjFile) {
+          companionWkt = await prjFile.text();
+        }
+
+        if (rasterFile.name.toLowerCase().endsWith('.asc')) {
+          await parseAsciiGrid(rasterFile, companionWkt);
+        } else {
+          await parseGeoTiffFile(rasterFile, companionWkt);
+        }
+        showToast(`Loaded ${rasterFile.name}`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Error parsing raster: ${err.message || err}`, 'error');
+      } finally {
+        loadBox.classList.add('hidden');
+      }
+    }
+
+    async function parseGeoTiffFile(file, companionWkt) {
+      if (typeof GeoTIFF === 'undefined') {
+        throw new Error('GeoTIFF library failed to load. Check internet connection.');
+      }
+
+      const tiff = await GeoTIFF.fromBlob(file);
+      const image = await tiff.getImage(0);
+      const fd = image.fileDirectory || {};
+      const geoKeys = image.getGeoKeys() || {};
+
+      const width = image.getWidth();
+      const height = image.getHeight();
+      const samplesPerPixel = image.getSamplesPerPixel() || 1;
+      const bitsPerSample = fd.BitsPerSample ? fd.BitsPerSample[0] : 32;
+      const sampleFormat = fd.SampleFormat ? fd.SampleFormat[0] : 1;
+      const sampleFmtLabel = { 1: 'UInt', 2: 'Int', 3: 'Float' }[sampleFormat] || 'Data';
+      const dataType = `${sampleFmtLabel}${bitsPerSample} (${samplesPerPixel} band${samplesPerPixel > 1 ? 's' : ''})`;
+      const noData = image.getGDALNoData();
+      const rasterType = geoKeys.GTRasterTypeGeoKey === 2 ? 'PixelIsPoint' : 'PixelIsArea';
+
+      // Extract GDAL_METADATA XML or ASCII WKT if present
+      const gdalMeta = fd.GDAL_METADATA || '';
+      const combinedWkt = [companionWkt, gdalMeta].filter(Boolean).join('\n\n');
+
+      const { horizontalCRS, verticalCRS } = decodeGeoKeysToCrs(geoKeys, combinedWkt);
+
+      // Extract Pixel Scale & Bounding Box
+      let bbox = null;
+      let resX = null;
+      let resY = null;
+      try {
+        bbox = image.getBoundingBox();
+        const res = image.getResolution();
+        resX = Math.abs(res[0]);
+        resY = Math.abs(res[1]);
+      } catch (_) {
+        // Fallback to raw ModelPixelScale / ModelTiepoint
+        if (fd.ModelPixelScale && fd.ModelPixelScale.length >= 2) {
+          resX = Math.abs(fd.ModelPixelScale[0]);
+          resY = Math.abs(fd.ModelPixelScale[1]);
+        }
+      }
+
+      const resolution = computeRasterResolution(resX, resY, width, height, bbox, horizontalCRS);
+      horizontalCRS.bbox = bbox;
+
+      // Read a downsampled preview grid (max 420 px wide) for fast elevation stats & canvas rendering
+      let previewInfo = null;
+      let elevationStats = null;
+      try {
+        const maxDim = 420;
+        const scale = Math.min(1, maxDim / Math.max(width, height));
+        const outW = Math.max(2, Math.round(width * scale));
+        const outH = Math.max(2, Math.round(height * scale));
+        const rasters = await image.readRasters({ width: outW, height: outH, samples: [0], resampleMethod: 'bilinear' });
+        const band0 = rasters[0];
+        if (band0 && band0.length === outW * outH) {
+          elevationStats = computeBandStats(band0, noData);
+          previewInfo = { width: outW, height: outH, data: band0, noData, stats: elevationStats, bbox, unitShort: verticalCRS.unitShort, hUnitShort: horizontalCRS.unitShort, fullW: width, fullH: height };
+        }
+      } catch (readErr) {
+        console.warn('Preview raster decode skipped:', readErr);
+      }
+
+      verticalCRS.elevationStats = elevationStats;
+
+      const report = {
+        file: {
+          name: file.name,
+          sizeBytes: file.size,
+          format: fd.Compression ? `GeoTIFF (Comp ${fd.Compression})` : 'GeoTIFF',
+          width,
+          height,
+          dataType,
+          rasterType,
+          noData
+        },
+        resolution,
+        horizontalCRS,
+        verticalCRS,
+        raw: {
+          geoKeys,
+          wktAndGdal: combinedWkt || ''
+        }
+      };
+
+      renderReport(report, previewInfo);
+    }
+
+    async function parseAsciiGrid(file, companionWkt) {
+      const text = await file.text();
+      const lines = text.split(/\r?\n/);
+      const header = {};
+      let dataStartLine = 0;
+
+      for (let i = 0; i < Math.min(lines.length, 15); i++) {
+        const trimmed = lines[i].trim();
+        if (!trimmed) continue;
+        const parts = trimmed.split(/\s+/);
+        if (parts.length === 2 && isNaN(Number(parts[0])) && !isNaN(Number(parts[1]))) {
+          header[parts[0].toLowerCase()] = parseFloat(parts[1]);
+          dataStartLine = i + 1;
+        } else {
+          break;
+        }
+      }
+
+      const width = Math.round(header.ncols || 0);
+      const height = Math.round(header.nrows || 0);
+      const cellsize = header.cellsize || header.dx || 1;
+      const noData = header.nodata_value !== undefined ? header.nodata_value : -9999;
+
+      if (!width || !height) {
+        throw new Error('Invalid Esri ASCII Grid header (missing ncols/nrows).');
+      }
+
+      const isCenter = header.xllcenter !== undefined;
+      const minX = isCenter ? header.xllcenter - cellsize / 2 : (header.xllcorner || 0);
+      const minY = isCenter ? header.yllcenter - cellsize / 2 : (header.yllcorner || 0);
+      const maxX = minX + width * cellsize;
+      const maxY = minY + height * cellsize;
+      const bbox = [minX, minY, maxX, maxY];
+
+      const { horizontalCRS, verticalCRS } = decodeGeoKeysToCrs({}, companionWkt);
+      horizontalCRS.bbox = bbox;
+
+      const resolution = computeRasterResolution(cellsize, cellsize, width, height, bbox, horizontalCRS);
+
+      // Parse grid values (downsampled if very large)
+      const stride = Math.max(1, Math.ceil(Math.max(width, height) / 400));
+      const outW = Math.ceil(width / stride);
+      const outH = Math.ceil(height / stride);
+      const grid = new Float32Array(outW * outH);
+      grid.fill(NaN);
+
+      let rowIdx = 0;
+      for (let li = dataStartLine; li < lines.length && rowIdx < height; li++) {
+        const line = lines[li].trim();
+        if (!line) continue;
+        if (rowIdx % stride === 0) {
+          const vals = line.split(/\s+/);
+          const outR = Math.floor(rowIdx / stride);
+          for (let c = 0; c < width && c < vals.length; c += stride) {
+            const outC = Math.floor(c / stride);
+            grid[outR * outW + outC] = parseFloat(vals[c]);
+          }
+        }
+        rowIdx++;
+      }
+
+      const elevationStats = computeBandStats(grid, noData);
+      verticalCRS.elevationStats = elevationStats;
+
+      const report = {
+        file: {
+          name: file.name,
+          sizeBytes: file.size,
+          format: 'Esri ASCII Grid (.asc)',
+          width,
+          height,
+          dataType: 'ASCII Float',
+          rasterType: isCenter ? 'PixelIsPoint (Center)' : 'PixelIsArea (Corner)',
+          noData
+        },
+        resolution,
+        horizontalCRS,
+        verticalCRS,
+        raw: {
+          geoKeys: { CellSize: cellsize, NCols: width, NRows: height },
+          wktAndGdal: companionWkt || ''
+        }
+      };
+
+      const previewInfo = {
+        width: outW,
+        height: outH,
+        data: grid,
+        noData,
+        stats: elevationStats,
+        bbox,
+        unitShort: verticalCRS.unitShort,
+        hUnitShort: horizontalCRS.unitShort,
+        fullW: width,
+        fullH: height
+      };
+
+      renderReport(report, previewInfo);
+    }
+
+    function computeRasterResolution(scaleX, scaleY, width, height, bbox, hCrs) {
+      if (!scaleX || !scaleY) {
+        return {
+          nativeScaleX: null, nativeScaleY: null, nativeUnit: hCrs.unitShort,
+          gsdMetersX: null, gsdMetersY: null, meanGsdMeters: null,
+          arcSecX: null, arcSecY: null, centerLat: null,
+          pixelAreaSqMeters: null, totalFootprintKmX: null, totalFootprintKmY: null,
+          calcExplanation: 'No ModelPixelScale or affine geotransform found in header.'
+        };
+      }
+
+      let gsdMetersX, gsdMetersY, arcSecX = null, arcSecY = null, centerLat = null, calcExplanation = '';
+
+      if (hCrs.isGeographic) {
+        centerLat = bbox ? (bbox[1] + bbox[3]) / 2 : 40.0;
+        const { mPerDegLat, mPerDegLon } = metersPerDegreeAtLat(centerLat);
+        gsdMetersX = scaleX * mPerDegLon;
+        gsdMetersY = scaleY * mPerDegLat;
+        arcSecX = scaleX * 3600;
+        arcSecY = scaleY * 3600;
+        calcExplanation = `Geographic degrees converted to true ellipsoidal ground meters at center latitude ${centerLat.toFixed(4)}° (E–W scales with cos φ).`;
+      } else {
+        const factor = hCrs.toMeters || 1.0;
+        gsdMetersX = scaleX * factor;
+        gsdMetersY = scaleY * factor;
+        calcExplanation = factor === 1.0
+          ? 'Projected planar raster in meters: Ground Sampling Distance equals native ModelPixelScale.'
+          : `Native projected pixel scale (${hCrs.unitShort}) converted to SI meters using factor ${factor.toFixed(6)} m/${hCrs.unitShort}.`;
+      }
+
+      const meanGsdMeters = Math.sqrt(gsdMetersX * gsdMetersY);
+      const pixelAreaSqMeters = gsdMetersX * gsdMetersY;
+      const totalFootprintKmX = (gsdMetersX * width) / 1000;
+      const totalFootprintKmY = (gsdMetersY * height) / 1000;
+
+      return {
+        nativeScaleX: scaleX,
+        nativeScaleY: scaleY,
+        nativeUnit: hCrs.unitShort,
+        gsdMetersX,
+        gsdMetersY,
+        meanGsdMeters,
+        arcSecX,
+        arcSecY,
+        centerLat,
+        pixelAreaSqMeters,
+        totalFootprintKmX,
+        totalFootprintKmY,
+        calcExplanation
+      };
+    }
+
+    function computeBandStats(arr, noData) {
+      let min = Infinity, max = -Infinity, sum = 0, count = 0;
+      for (let i = 0; i < arr.length; i++) {
+        const v = arr[i];
+        if (!Number.isFinite(v)) continue;
+        if (noData !== null && noData !== undefined && Math.abs(v - noData) <= Math.max(1e-5, Math.abs(noData) * 1e-6)) continue;
+        if (v < min) min = v;
+        if (v > max) max = v;
+        sum += v;
+        count++;
+      }
+      if (count === 0) return null;
+      const mean = sum / count;
+      let varSum = 0;
+      for (let i = 0; i < arr.length; i++) {
+        const v = arr[i];
+        if (!Number.isFinite(v)) continue;
+        if (noData !== null && noData !== undefined && Math.abs(v - noData) <= Math.max(1e-5, Math.abs(noData) * 1e-6)) continue;
+        const d = v - mean;
+        varSum += d * d;
+      }
+      return { min, max, mean, stdDev: Math.sqrt(varSum / count), validCount: count };
+    }
+
+    // =========================================================================
+    // 5. POINT CLOUD (.LAS & .LAZ) BINARY HEADER, VLR, CRS & DENSITY PARSER
+    // =========================================================================
+
+    function readAscii(view, offset, length) {
+      let out = '';
+      const end = Math.min(view.byteLength, offset + length);
+      for (let i = offset; i < end; i++) {
+        const c = view.getUint8(i);
+        if (c === 0) break;
+        if (c >= 32 && c <= 126) out += String.fromCharCode(c);
+      }
+      return out.trim();
+    }
+
+    function readUint64LE(view, offset) {
+      if (typeof view.getBigUint64 === 'function') {
+        return Number(view.getBigUint64(offset, true));
+      }
+      const lo = view.getUint32(offset, true);
+      const hi = view.getUint32(offset + 4, true);
+      return hi * 4294967296 + lo;
+    }
+
+    /**
+     * Decodes GeoTIFF VLR Records (34735 KeyDirectory, 34736 DoubleParams, 34737 AsciiParams)
+     * embedded inside a LAS/LAZ file into a standard GeoKeys object.
+     */
+    function decodeLasGeoKeyVlrs(keyDirBytes, doubleParamsBytes, asciiParamsBytes) {
+      if (!keyDirBytes || keyDirBytes.byteLength < 8) return {};
+      const dv = new DataView(keyDirBytes.buffer, keyDirBytes.byteOffset, keyDirBytes.byteLength);
+      const numKeys = dv.getUint16(6, true);
+      const doubleView = doubleParamsBytes ? new DataView(doubleParamsBytes.buffer, doubleParamsBytes.byteOffset, doubleParamsBytes.byteLength) : null;
+      const asciiStr = asciiParamsBytes ? new TextDecoder('ascii').decode(asciiParamsBytes) : '';
+
+      const KEY_ID_MAP = {
+        1024: 'GTModelTypeGeoKey',
+        1025: 'GTRasterTypeGeoKey',
+        1026: 'GTCitationGeoKey',
+        2048: 'GeographicTypeGeoKey',
+        2049: 'GeogCitationGeoKey',
+        2050: 'GeogGeodeticDatumGeoKey',
+        2054: 'GeogAngularUnitsGeoKey',
+        3072: 'ProjectedCSTypeGeoKey',
+        3073: 'PCSCitationGeoKey',
+        3076: 'ProjLinearUnitsGeoKey',
+        4096: 'VerticalCSTypeGeoKey',
+        4097: 'VerticalCitationGeoKey',
+        4098: 'VerticalDatumGeoKey',
+        4099: 'VerticalUnitsGeoKey'
+      };
+
+      const geoKeys = {};
+      for (let i = 0; i < numKeys; i++) {
+        const base = 8 + i * 8;
+        if (base + 8 > dv.byteLength) break;
+        const keyId = dv.getUint16(base, true);
+        const tiffTagLoc = dv.getUint16(base + 2, true);
+        const count = dv.getUint16(base + 4, true);
+        const valueOffset = dv.getUint16(base + 6, true);
+        const keyName = KEY_ID_MAP[keyId] || `GeoKey_${keyId}`;
+
+        if (tiffTagLoc === 0) {
+          geoKeys[keyName] = valueOffset;
+        } else if (tiffTagLoc === 34737 && asciiStr) {
+          geoKeys[keyName] = asciiStr.slice(valueOffset, valueOffset + count).replace(/\|$/, '').trim();
+        } else if (tiffTagLoc === 34736 && doubleView && (valueOffset + 1) * 8 <= doubleView.byteLength) {
+          geoKeys[keyName] = doubleView.getFloat64(valueOffset * 8, true);
+        }
+      }
+      return geoKeys;
+    }
+
+    async function handleLidarFiles(fileList) {
+      const files = Array.from(fileList);
+      const prjFile = files.find(f => f.name.toLowerCase().endsWith('.prj'));
+      const lidarFile = files.find(f => /\.(las|laz)$/i.test(f.name));
+      if (!lidarFile) {
+        showToast('Please select a .las or .laz point cloud file.', 'error');
+        return;
+      }
+
+      const loadBox = document.getElementById('lidarLoadingState');
+      const loadTxt = document.getElementById('lidarLoadingText');
+      loadBox.classList.remove('hidden');
+      loadTxt.textContent = `Reading ${lidarFile.name} header & VLRs...`;
+
+      try {
+        const companionWkt = prjFile ? await prjFile.text() : '';
+        await parseLasLazFile(lidarFile, companionWkt);
+        showToast(`Loaded ${lidarFile.name}`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast(`Error parsing point cloud: ${err.message || err}`, 'error');
+      } finally {
+        loadBox.classList.add('hidden');
+      }
+    }
+
+    async function parseLasLazFile(file, companionWkt) {
+      // Slice first 375 bytes (max LAS 1.4 Public Header size)
+      const headBuf = await file.slice(0, Math.min(file.size, 375)).arrayBuffer();
+      const hv = new DataView(headBuf);
+
+      if (headBuf.byteLength < 227) {
+        throw new Error('File is too small to be a valid ASPRS LAS/LAZ file.');
+      }
+
+      const sig = readAscii(hv, 0, 4);
+      if (sig !== 'LASF') {
+        throw new Error(`Invalid LAS signature "${sig}" (expected "LASF").`);
+      }
+
+      const globalEncoding = hv.getUint16(6, true);
+      const gpsTimeType = (globalEncoding & 1) ? 'Adjusted Standard GPS Time' : 'GPS Week Time';
+      const wktBit = Boolean(globalEncoding & 16);
+
+      const verMajor = hv.getUint8(24);
+      const verMinor = hv.getUint8(25);
+      const versionStr = `${verMajor}.${verMinor}`;
+      const systemId = readAscii(hv, 26, 32) || '—';
+      const generatingSoftware = readAscii(hv, 58, 32) || '—';
+      const creationDoy = hv.getUint16(90, true);
+      const creationYear = hv.getUint16(92, true);
+      const headerSize = hv.getUint16(94, true);
+      const offsetToPointData = hv.getUint32(96, true);
+      const numVlrs = hv.getUint32(100, true);
+
+      const rawPdrf = hv.getUint8(104);
+      const isLazByBit = (rawPdrf & 128) !== 0 || (rawPdrf & 64) !== 0;
+      const pdrf = rawPdrf & 0x3F;
+      const pointRecordLength = hv.getUint16(105, true);
+      const legacyPointCount = hv.getUint32(107, true);
+
+      const legacyReturns = [];
+      for (let i = 0; i < 5; i++) {
+        legacyReturns.push(hv.getUint32(111 + i * 4, true));
+      }
+
+      const scaleX = hv.getFloat64(131, true);
+      const scaleY = hv.getFloat64(139, true);
+      const scaleZ = hv.getFloat64(147, true);
+      const offX = hv.getFloat64(155, true);
+      const offY = hv.getFloat64(163, true);
+      const offZ = hv.getFloat64(171, true);
+
+      const maxX = hv.getFloat64(179, true);
+      const minX = hv.getFloat64(187, true);
+      const maxY = hv.getFloat64(195, true);
+      const minY = hv.getFloat64(203, true);
+      const maxZ = hv.getFloat64(211, true);
+      const minZ = hv.getFloat64(219, true);
+
+      // LAS 1.4 Extended Header fields (starting at byte 235)
+      let totalPoints = legacyPointCount;
+      let returnsArray = legacyReturns;
+      let startOfEvlr = 0;
+      let numEvlrs = 0;
+
+      if (verMajor === 1 && verMinor >= 4 && headerSize >= 375 && headBuf.byteLength >= 375) {
+        startOfEvlr = readUint64LE(hv, 235);
+        numEvlrs = hv.getUint32(243, true);
+        const extPoints = readUint64LE(hv, 247);
+        if (extPoints > 0) totalPoints = extPoints;
+
+        const extReturns = [];
+        let extSum = 0;
+        for (let i = 0; i < 15; i++) {
+          const c = readUint64LE(hv, 255 + i * 8);
+          extReturns.push(c);
+          extSum += c;
+        }
+        if (extSum > 0) returnsArray = extReturns;
+      }
+
+      // Format Creation Date from Year + Day-Of-Year
+      let creationDate = 'Not Specified';
+      if (creationYear > 1980 && creationYear < 2100) {
+        if (creationDoy >= 1 && creationDoy <= 366) {
+          const dt = new Date(Date.UTC(creationYear, 0, creationDoy));
+          creationDate = dt.toISOString().slice(0, 10);
+        } else {
+          creationDate = `${creationYear}`;
+        }
+      }
+
+      // Parse VLRs (between headerSize and offsetToPointData)
+      const vlrs = [];
+      let embeddedWkt = '';
+      let geoKeyDirBytes = null;
+      let geoDoubleBytes = null;
+      let geoAsciiBytes = null;
+      let hasLaszipVlr = false;
+
+      const vlrEnd = Math.min(file.size, Math.max(offsetToPointData, headerSize));
+      if (numVlrs > 0 && vlrEnd > headerSize && (vlrEnd - headerSize) < 50 * 1024 * 1024) {
+        const vlrBuf = await file.slice(headerSize, vlrEnd).arrayBuffer();
+        const vv = new DataView(vlrBuf);
+        let pos = 0;
+        for (let i = 0; i < numVlrs && pos + 54 <= vlrBuf.byteLength; i++) {
+          const userId = readAscii(vv, pos + 2, 16);
+          const recordId = vv.getUint16(pos + 18, true);
+          const recLen = vv.getUint16(pos + 20, true);
+          const desc = readAscii(vv, pos + 22, 32);
+          const payloadStart = pos + 54;
+          const payloadEnd = Math.min(vlrBuf.byteLength, payloadStart + recLen);
+          const payload = new Uint8Array(vlrBuf, payloadStart, Math.max(0, payloadEnd - payloadStart));
+
+          vlrs.push({ kind: 'VLR', userId, recordId, length: recLen, description: desc });
+
+          if (userId.toLowerCase() === 'laszip encoded' || recordId === 22204) {
+            hasLaszipVlr = true;
+          }
+          if (userId === 'LASF_Projection') {
+            if (recordId === 2112) {
+              embeddedWkt = new TextDecoder('utf-8').decode(payload).replace(/\0/g, '').trim();
+            } else if (recordId === 34735) {
+              geoKeyDirBytes = payload;
+            } else if (recordId === 34736) {
+              geoDoubleBytes = payload;
+            } else if (recordId === 34737) {
+              geoAsciiBytes = payload;
+            }
+          }
+          pos = payloadStart + recLen;
+        }
+      }
+
+      // Parse LAS 1.4 EVLRs if present (often hold OGC WKT 2112 at end of file)
+      if (numEvlrs > 0 && startOfEvlr > 0 && startOfEvlr < file.size) {
+        const evlrSliceLen = Math.min(file.size - startOfEvlr, 10 * 1024 * 1024);
+        const evlrBuf = await file.slice(startOfEvlr, startOfEvlr + evlrSliceLen).arrayBuffer();
+        const ev = new DataView(evlrBuf);
+        let pos = 0;
+        for (let i = 0; i < numEvlrs && pos + 60 <= evlrBuf.byteLength; i++) {
+          const userId = readAscii(ev, pos + 2, 16);
+          const recordId = ev.getUint16(pos + 18, true);
+          const recLen = readUint64LE(ev, pos + 20);
+          const desc = readAscii(ev, pos + 28, 32);
+          const payloadStart = pos + 60;
+          const safeLen = Math.min(recLen, evlrBuf.byteLength - payloadStart);
+          const payload = new Uint8Array(evlrBuf, payloadStart, Math.max(0, safeLen));
+
+          vlrs.push({ kind: 'EVLR', userId, recordId, length: recLen, description: desc });
+
+          if (userId === 'LASF_Projection' && recordId === 2112 && !embeddedWkt) {
+            embeddedWkt = new TextDecoder('utf-8').decode(payload).replace(/\0/g, '').trim();
+          }
+          pos = payloadStart + recLen;
+        }
+      }
+
+      const isCompressedLaz = isLazByBit || hasLaszipVlr || file.name.toLowerCase().endsWith('.laz');
+
+      // Resolve CRS priority: Embedded WKT > Companion .prj > GeoKey VLR 34735
+      const decodedGeoKeys = decodeLasGeoKeyVlrs(geoKeyDirBytes, geoDoubleBytes, geoAsciiBytes);
+      const wktToUse = embeddedWkt || companionWkt || '';
+      let crsSourceNote = 'No CRS tags found';
+      if (embeddedWkt) crsSourceNote = 'Embedded OGC WKT (VLR/EVLR 2112)';
+      else if (Object.keys(decodedGeoKeys).length > 0 && companionWkt) crsSourceNote = 'GeoKey VLR 34735 + Companion .prj';
+      else if (Object.keys(decodedGeoKeys).length > 0) crsSourceNote = 'GeoKeyDirectory VLR (34735)';
+      else if (companionWkt) crsSourceNote = 'Companion .prj WKT File';
+      else if (wktBit) crsSourceNote = 'WKT Global Encoding Flag Set (Missing VLR)';
+
+      const { horizontalCRS, verticalCRS } = decodeGeoKeysToCrs(decodedGeoKeys, wktToUse);
+      horizontalCRS.bbox = [minX, minY, maxX, maxY];
+
+      // Convert Footprint Extent to Meters
+      let dxMeters = Math.abs(maxX - minX);
+      let dyMeters = Math.abs(maxY - minY);
+      if (horizontalCRS.isGeographic) {
+        const midLat = (minY + maxY) / 2;
+        const { mPerDegLat, mPerDegLon } = metersPerDegreeAtLat(midLat);
+        dxMeters *= mPerDegLon;
+        dyMeters *= mPerDegLat;
+      } else {
+        const factor = horizontalCRS.toMeters || 1.0;
+        dxMeters *= factor;
+        dyMeters *= factor;
+      }
+
+      const areaSqMeters = dxMeters * dyMeters;
+      const areaSqKm = areaSqMeters / 1e6;
+      const areaAcres = areaSqMeters / 4046.8564224;
+
+      const returnsByNumber = returnsArray
+        .map((count, idx) => ({ returnNumber: idx + 1, count }))
+        .filter(r => r.count > 0);
+      const firstReturnCount = returnsArray[0] || 0;
+
+      // For uncompressed .las, sample evenly-strided points across the file for preview & exact Class 2 ground ratio!
+      let sampleInfo = null;
+      const classBreakdown = {};
+      let measuredGroundFraction = null;
+
+      if (!isCompressedLaz && totalPoints > 0 && pointRecordLength >= 20 && offsetToPointData < file.size) {
+        document.getElementById('lidarLoadingText').textContent = `Sampling points from ${file.name}...`;
+        sampleInfo = await sampleUncompressedLasPoints(
+          file, offsetToPointData, totalPoints, pointRecordLength, pdrf,
+          scaleX, scaleY, scaleZ, offX, offY, offZ, minX, maxX, minY, maxY, minZ, maxZ
+        );
+        Object.assign(classBreakdown, sampleInfo.classCounts);
+        const groundCount = classBreakdown[2] || 0;
+        if (sampleInfo.sampledCount > 0 && groundCount > 0) {
+          measuredGroundFraction = groundCount / sampleInfo.sampledCount;
+        }
+      }
+
+      userGroundFractionOverride = null;
+
+      const report = {
+        file: {
+          name: file.name,
+          sizeBytes: file.size,
+          format: isCompressedLaz ? `LAZ Compressed (LAS ${versionStr})` : `LAS Uncompressed (${versionStr})`,
+          isCompressedLaz,
+          version: versionStr,
+          pdrf,
+          pointRecordLength,
+          systemId,
+          generatingSoftware,
+          creationDate,
+          gpsTimeType
+        },
+        pointCloud: {
+          totalPoints,
+          firstReturnCount,
+          returnsByNumber,
+          dxMeters,
+          dyMeters,
+          areaSqMeters,
+          areaSqKm,
+          areaAcres,
+          zRange: [minZ, maxZ],
+          scaleFactor: [scaleX, scaleY, scaleZ],
+          offset: [offX, offY, offZ],
+          classBreakdown,
+          measuredGroundFraction
+        },
+        horizontalCRS,
+        verticalCRS,
+        crsSourceNote,
+        demFeasibility: null,
+        raw: {
+          vlrs,
+          wkt: wktToUse || 'No embedded OGC WKT or .prj string detected.'
+        }
+      };
+
+      report.demFeasibility = computeDemFeasibility(report, measuredGroundFraction ?? 0.45, measuredGroundFraction !== null);
+      renderLidarReport(report, sampleInfo);
+    }
+
+    /**
+     * Samples up to ~120,000 points across an uncompressed LAS file in chunked slices
+     * so even multi-GB LAS tiles load quickly without exhausting browser RAM.
+     */
+    async function sampleUncompressedLasPoints(
+      file, offsetToPoints, totalPoints, recLen, pdrf,
+      sx, sy, sz, ox, oy, oz, minX, maxX, minY, maxY, minZ, maxZ
+    ) {
+      const targetSamples = Math.min(totalPoints, 65000);
+      const numChunks = Math.min(40, Math.max(1, Math.ceil(totalPoints / 25000)));
+      const ptsPerChunk = Math.max(1, Math.floor(targetSamples / numChunks));
+      const chunkSpanPts = Math.floor(totalPoints / numChunks);
+
+      const xs = new Float64Array(targetSamples);
+      const ys = new Float64Array(targetSamples);
+      const zs = new Float32Array(targetSamples);
+      const classes = new Uint8Array(targetSamples);
+      const intensities = new Uint16Array(targetSamples);
+      const classCounts = {};
+
+      // Classification byte offset: byte 15 for PDRF 0–5, byte 16 for PDRF 6–10
+      const classOffset = pdrf >= 6 ? 16 : 15;
+      let outIdx = 0;
+
+      for (let c = 0; c < numChunks && outIdx < targetSamples; c++) {
+        const startPt = c * chunkSpanPts;
+        const readCount = Math.min(ptsPerChunk, totalPoints - startPt, targetSamples - outIdx);
+        const byteStart = offsetToPoints + startPt * recLen;
+        const byteEnd = Math.min(file.size, byteStart + readCount * recLen);
+        if (byteStart >= file.size || byteEnd - byteStart < recLen) break;
+
+        const buf = await file.slice(byteStart, byteEnd).arrayBuffer();
+        const dv = new DataView(buf);
+        const actualInBuf = Math.floor(buf.byteLength / recLen);
+
+        for (let i = 0; i < actualInBuf && outIdx < targetSamples; i++) {
+          const base = i * recLen;
+          xs[outIdx] = dv.getInt32(base, true) * sx + ox;
+          ys[outIdx] = dv.getInt32(base + 4, true) * sy + oy;
+          zs[outIdx] = dv.getInt32(base + 8, true) * sz + oz;
+          intensities[outIdx] = dv.getUint16(base + 12, true);
+          const rawCls = dv.getUint8(base + classOffset);
+          const cls = pdrf >= 6 ? rawCls : (rawCls & 0x1F);
+          classes[outIdx] = cls;
+          classCounts[cls] = (classCounts[cls] || 0) + 1;
+          outIdx++;
+        }
+      }
+
+      return {
+        sampledCount: outIdx,
+        xs: xs.subarray(0, outIdx),
+        ys: ys.subarray(0, outIdx),
+        zs: zs.subarray(0, outIdx),
+        classes: classes.subarray(0, outIdx),
+        intensities: intensities.subarray(0, outIdx),
+        classCounts,
+        bounds: { minX, maxX, minY, maxY, minZ, maxZ }
+      };
+    }
+
+    /**
+     * Computes Point Density, Nominal Point Spacing (NPS), USGS 3DEP Quality Level,
+     * Theoretical Finest DSM Resolution (1x NPS), and Practical Max Bare-Earth DEM Resolution (2x Ground NPS).
+     */
+    function computeDemFeasibility(report, groundFraction, groundIsMeasured) {
+      const pc = report.pointCloud;
+      const area = pc.areaSqMeters;
+      if (!area || area <= 0 || pc.totalPoints <= 0) {
+        return {
+          allDensity: null, pulseDensity: null, groundDensity: null,
+          npsAll: null, npsGround: null, maxDsmRes: null, maxDemRes: null,
+          recommendedGrid: 'N/A', qlLabel: 'Unknown Tier',
+          groundFraction, groundIsMeasured
+        };
+      }
+
+      const allDensity = pc.totalPoints / area;
+      const pulseDensity = pc.firstReturnCount > 0 ? pc.firstReturnCount / area : null;
+      const effectivePulseDensity = pulseDensity || allDensity;
+      const groundDensity = allDensity * Math.max(0.01, Math.min(1, groundFraction));
+
+      const npsAll = 1 / Math.sqrt(allDensity);
+      const npsPulse = 1 / Math.sqrt(effectivePulseDensity);
+      const npsGround = 1 / Math.sqrt(groundDensity);
+
+      // Finest DSM cell ≈ 1x all-return NPS; Practical Bare-Earth DEM ≈ 2x Ground NPS
+      const maxDsmRes = npsAll;
+      const maxDemRes = 2.0 * npsGround;
+
+      // Standard USGS/GIS DEM grid tiers (meters)
+      const standardTiers = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 10.0, 30.0];
+      const recTier = standardTiers.find(t => t >= maxDemRes * 0.92) || Math.ceil(maxDemRes);
+      const recommendedGrid = `${recTier >= 1 ? recTier.toFixed(1) : recTier.toFixed(2)} m Grid`;
+
+      // USGS 3DEP Quality Level classification (based on Aggregate Nominal Pulse Density / Spacing)
+      let qlLabel = 'Sub-QL3 (< 0.5 pts/m²)';
+      if (effectivePulseDensity >= 8 && npsPulse <= 0.35) qlLabel = 'USGS 3DEP QL0 / QL1 (≥ 8 pts/m²)';
+      else if (effectivePulseDensity >= 2 && npsPulse <= 0.71) qlLabel = 'USGS 3DEP QL2 (≥ 2 pts/m²)';
+      else if (effectivePulseDensity >= 0.5 && npsPulse <= 1.41) qlLabel = 'USGS 3DEP QL3 (≥ 0.5 pts/m²)';
+
+      return {
+        allDensity,
+        pulseDensity,
+        groundDensity,
+        npsAll,
+        npsGround,
+        maxDsmRes,
+        maxDemRes,
+        recommendedGrid,
+        qlLabel,
+        groundFraction,
+        groundIsMeasured
+      };
+    }
+
+    // =========================================================================
+    // 6. UI RENDERING: POINT CLOUD INSPECTOR
+    // =========================================================================
+
+    function renderLidarReport(report, sampleInfo) {
+      currentLidarReport = report;
+      currentLidarSample = sampleInfo;
+
+      document.getElementById('lidarResultsContainer').classList.remove('hidden');
+      document.getElementById('exportTxtActions').classList.remove('hidden');
+
+      const f = report.file;
+      const pc = report.pointCloud;
+      const h = report.horizontalCRS;
+      const v = report.verticalCRS;
+
+      // Summary Strip
+      document.getElementById('lidarFileName').textContent = f.name;
+      document.getElementById('lidarFormatBadge').textContent = f.format;
+      document.getElementById('lidarFileSub').textContent = `${formatBytes(f.sizeBytes)} • System: ${f.systemId} • ${report.raw.vlrs.length} VLR/EVLR records`;
+      document.getElementById('lidarTotalPoints').textContent = pc.totalPoints.toLocaleString('en-US');
+      document.getElementById('lidarPdrf').textContent = `PDRF ${f.pdrf} (${f.pointRecordLength} B)`;
+      document.getElementById('lidarArea').textContent = pc.areaSqKm >= 0.1
+        ? `${formatNum(pc.areaSqKm, 3)} km²`
+        : `${formatNum(pc.areaSqMeters, 0)} m²`;
+      document.getElementById('lidarDate').textContent = f.creationDate;
+
+      // Ground Slider State
+      const slider = document.getElementById('groundPctSlider');
+      const pct = Math.round(report.demFeasibility.groundFraction * 100);
+      slider.value = pct;
+      document.getElementById('groundPctDisplay').textContent = `${pct}%`;
+      document.getElementById('groundSliderLabel').textContent = report.demFeasibility.groundIsMeasured
+        ? 'Ground (Class 2) % — Measured from LAS'
+        : 'Estimated Ground (Class 2) Return %';
+      document.getElementById('groundSliderHint').textContent = report.demFeasibility.groundIsMeasured
+        ? 'Directly measured from sampled Class 2 points. Drag slider to test alternative canopy/thinning scenarios.'
+        : (f.isCompressedLaz
+          ? 'Compressed .laz header mode: drag slider to match terrain canopy cover (e.g., 20% dense forest, 75% open desert).'
+          : 'No Class 2 ground points detected in LAS sample: drag slider to estimate bare-earth ground fraction.');
+
+      updateLidarFeasibilityUI(report);
+
+      // Horizontal CRS Card
+      document.getElementById('lidarHCrsEpsg').textContent = h.epsg ? `EPSG:${h.epsg}` : 'WKT / Custom';
+      document.getElementById('lidarHCrsModel').textContent = h.modelType;
+      document.getElementById('lidarHCrsName').textContent = h.name;
+      document.getElementById('lidarHCrsDatum').textContent = h.datum;
+      document.getElementById('lidarHCrsBaseGeo').textContent = h.baseGeographicCRS;
+      document.getElementById('lidarHCrsEllipsoid').textContent = h.ellipsoid;
+      document.getElementById('lidarHCrsUnits').textContent = h.units;
+      document.getElementById('lidarCrsSource').textContent = report.crsSourceNote;
+      document.getElementById('lidarBbox').textContent = h.bbox
+        ? `[${formatNum(h.bbox[0], 3)}, ${formatNum(h.bbox[1], 3)}] → [${formatNum(h.bbox[2], 3)}, ${formatNum(h.bbox[3], 3)}]`
+        : '—';
+
+      // Vertical CRS Card
+      document.getElementById('lidarVCrsEpsg').textContent = v.epsg ? `EPSG:${v.epsg}` : 'Not Tagged';
+      document.getElementById('lidarVCrsHeightType').textContent = v.heightType;
+      document.getElementById('lidarVCrsName').textContent = v.name;
+      document.getElementById('lidarVCrsDatum').textContent = v.datum;
+      document.getElementById('lidarVCrsUnits').textContent = v.units;
+      document.getElementById('lidarZRange').textContent = `${formatNum(pc.zRange[0], 2)} → ${formatNum(pc.zRange[1], 2)} ${v.unitShort}`;
+      document.getElementById('lidarScaleFactor').textContent = pc.scaleFactor.map(s => formatNum(s, 4)).join(', ');
+      document.getElementById('lidarSoftware').textContent = f.generatingSoftware;
+      document.getElementById('lidarGpsTime').textContent = f.gpsTimeType;
+
+      // VLR Table
+      const tbody = document.getElementById('lidarVlrTableBody');
+      tbody.innerHTML = '';
+      document.getElementById('lidarVlrCount').textContent = `${report.raw.vlrs.length} records`;
+      if (report.raw.vlrs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="2" class="px-3 py-4 text-center text-slate-500 font-sans">No VLRs or EVLRs in file</td></tr>';
+      } else {
+        for (const vlr of report.raw.vlrs) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="px-3 py-2 text-sky-300 align-top">
+              <span class="text-[10px] uppercase px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 mr-1">${vlr.kind}</span>
+              ${escapeHtml(vlr.userId)} <span class="text-slate-400">#${vlr.recordId}</span>
+            </td>
+            <td class="px-3 py-2 text-slate-300 align-top">
+              <div class="text-slate-400">${formatBytes(vlr.length)}</div>
+              <div class="text-slate-200">${escapeHtml(vlr.description || '—')}</div>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        }
+      }
+
+      document.getElementById('lidarWktBlock').textContent = report.raw.wkt;
+      document.getElementById('lidarColorModeWrap').classList.toggle('hidden', !sampleInfo);
+      document.getElementById('lidarPreviewTitle').textContent = sampleInfo
+        ? `Sampled Point Cloud Preview (${sampleInfo.sampledCount.toLocaleString('en-US')} pts)`
+        : 'LAZ Return Distribution & DEM Feasibility';
+
+      renderLidarCanvas();
+      lucide.createIcons();
+    }
+
+    function updateLidarFeasibilityUI(report) {
+      const m = report.demFeasibility;
+      const pc = report.pointCloud;
+
+      document.getElementById('lidarQlBadge').textContent = m.qlLabel;
+      document.getElementById('lidarRecGridBadge').textContent = `Rec: ${m.recommendedGrid}`;
+      document.getElementById('lidarMaxDemHero').textContent = m.maxDemRes ? `${formatNum(m.maxDemRes, 2)} m/px` : 'N/A';
+      document.getElementById('lidarMaxDsmSub').textContent = m.maxDsmRes
+        ? `Theoretical Finest DSM (1× All NPS): ${formatNum(m.maxDsmRes, 2)} m/px`
+        : 'Theoretical Finest DSM: N/A';
+
+      document.getElementById('lidarAllDensity').textContent = m.allDensity
+        ? `${formatNum(m.allDensity, 2)} pts/m² (${formatNum(m.allDensity * 0.092903, 2)} pts/ft²)`
+        : 'N/A';
+      document.getElementById('lidarPulseDensity').textContent = m.pulseDensity
+        ? `${formatNum(m.pulseDensity, 2)} pulses/m²`
+        : 'Not populated in header';
+      document.getElementById('lidarGroundDensity').textContent = m.groundDensity
+        ? `${formatNum(m.groundDensity, 2)} pts/m² (${Math.round(m.groundFraction * 100)}%)`
+        : 'N/A';
+      document.getElementById('lidarNps').textContent = m.npsAll
+        ? `${formatNum(m.npsAll, 3)} m (Ground: ${formatNum(m.npsGround, 3)} m)`
+        : 'N/A';
+      document.getElementById('lidarExtentMeters').textContent = `${formatNum(pc.dxMeters, 1)} m × ${formatNum(pc.dyMeters, 1)} m`;
+    }
+
+    function renderLidarCanvas() {
+      const canvas = document.getElementById('lidarCanvas');
+      if (!canvas || !currentLidarReport) return;
+
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const cw = Math.max(200, Math.floor(rect.width));
+      const ch = Math.max(200, Math.floor(rect.height));
+      canvas.width = cw * dpr;
+      canvas.height = ch * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Clear dark background
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, cw, ch);
+
+      const legendEl = document.getElementById('lidarLegendBar');
+      legendEl.innerHTML = '';
+
+      if (currentLidarSample && currentLidarSample.sampledCount > 0) {
+        const s = currentLidarSample;
+        const mode = document.getElementById('lidarColorMode').value;
+        const pad = 16;
+        const dx = Math.max(1e-6, s.bounds.maxX - s.bounds.minX);
+        const dy = Math.max(1e-6, s.bounds.maxY - s.bounds.minY);
+        const dz = Math.max(1e-6, s.bounds.maxZ - s.bounds.minZ);
+
+        const scale = Math.min((cw - pad * 2) / dx, (ch - pad * 2) / dy);
+        const drawW = dx * scale;
+        const drawH = dy * scale;
+        const offX = (cw - drawW) / 2;
+        const offY = (ch - drawH) / 2;
+
+        // Store transform for mouse/touch hover probe
+        canvas._lidarTransform = { offX, offY, drawW, drawH, scale, bounds: s.bounds };
+
+        // Subtle bounding frame
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(offX, offY, drawW, drawH);
+
+        // Compute intensity max if needed
+        let maxInt = 255;
+        if (mode === 'intensity') {
+          for (let i = 0; i < s.sampledCount; i++) {
+            if (s.intensities[i] > maxInt) maxInt = s.intensities[i];
+          }
+        }
+
+        const ptSize = s.sampledCount > 30000 ? 1.4 : 2.0;
+        for (let i = 0; i < s.sampledCount; i++) {
+          const px = offX + (s.xs[i] - s.bounds.minX) * scale;
+          const py = offY + (s.bounds.maxY - s.ys[i]) * scale;
+          if (mode === 'classification') {
+            const info = ASPRS_CLASSES[s.classes[i]];
+            ctx.fillStyle = info ? info.color : '#64748b';
+          } else if (mode === 'intensity') {
+            const v = Math.min(255, Math.round((s.intensities[i] / maxInt) * 255));
+            ctx.fillStyle = `rgb(${v},${v},${v})`;
+          } else {
+            const t = (s.zs[i] - s.bounds.minZ) / dz;
+            const [r, g, b] = samplePalette('hypso', t);
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+          }
+          ctx.fillRect(px, py, ptSize, ptSize);
+        }
+
+        // Build Legend
+        if (mode === 'classification') {
+          const topClasses = Object.entries(s.classCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+          for (const [clsId, cnt] of topClasses) {
+            const info = ASPRS_CLASSES[clsId] || { name: `Class ${clsId}`, color: '#64748b' };
+            const pct = ((cnt / s.sampledCount) * 100).toFixed(1);
+            const chip = document.createElement('span');
+            chip.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-950 border border-slate-800 font-mono text-[10px]';
+            chip.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${info.color}"></span>${info.name} ${pct}%`;
+            legendEl.appendChild(chip);
+          }
+        } else {
+          const unit = currentLidarReport.verticalCRS.unitShort;
+          legendEl.innerHTML = mode === 'elevation'
+            ? `<span class="font-mono text-slate-400">Z: ${formatNum(s.bounds.minZ, 1)} ${unit} → ${formatNum(s.bounds.maxZ, 1)} ${unit}</span>`
+            : `<span class="font-mono text-slate-400">Return Intensity (0 → ${maxInt})</span>`;
+        }
+      } else {
+        // LAZ Header Mode: Render Return Distribution Bar Chart + DEM Resolution Callout
+        canvas._lidarTransform = null;
+        const pc = currentLidarReport.pointCloud;
+        const returns = pc.returnsByNumber.slice(0, 7);
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 12px Inter, sans-serif';
+        ctx.fillText('Header Return Distribution (LAZ Compressed — Points Not Decoded)', 20, 28);
+
+        if (returns.length > 0) {
+          const maxCnt = Math.max(...returns.map(r => r.count), 1);
+          const barAreaY = 50;
+          const barH = Math.min(26, Math.floor((ch - 95) / Math.max(returns.length, 1)) - 8);
+          const labelW = 72;
+          const maxBarW = Math.max(60, cw - labelW - 140);
+
+          returns.forEach((r, idx) => {
+            const y = barAreaY + idx * (barH + 10);
+            const w = Math.max(4, (r.count / maxCnt) * maxBarW);
+            const pct = pc.totalPoints > 0 ? ((r.count / pc.totalPoints) * 100).toFixed(1) : '0.0';
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '500 11px JetBrains Mono, monospace';
+            ctx.fillText(`Return #${r.returnNumber}`, 20, y + barH * 0.68);
+
+            ctx.fillStyle = idx === 0 ? '#0ea5e9' : '#6366f1';
+            ctx.beginPath();
+            ctx.roundRect(20 + labelW, y, w, barH, 6);
+            ctx.fill();
+
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillText(`${r.count.toLocaleString('en-US')} (${pct}%)`, 28 + labelW + w, y + barH * 0.68);
+          });
+        } else {
+          ctx.fillStyle = '#64748b';
+          ctx.font = '400 12px Inter, sans-serif';
+          ctx.fillText('Return count array was not populated in this LAZ header.', 20, 70);
+        }
+
+        // Bottom Feasibility Note
+        const m = currentLidarReport.demFeasibility;
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+        ctx.fillRect(20, ch - 44, cw - 40, 28);
+        ctx.fillStyle = '#34d399';
+        ctx.font = '600 11px JetBrains Mono, monospace';
+        ctx.fillText(
+          `Max Bare-Earth DEM: ${m.maxDemRes ? formatNum(m.maxDemRes, 2) + ' m/px' : 'N/A'}  •  Recommended: ${m.recommendedGrid}`,
+          30,
+          ch - 26
+        );
+
+        document.getElementById('lidarCursorReadout').textContent =
+          'LAZ Header Mode • Adjust Ground Return % slider on left to refine Bare-Earth DEM resolution';
+      }
+    }
+
+    // =========================================================================
+    // 7. UI RENDERING: RASTER / DEM INSPECTOR
+    // =========================================================================
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderReport(report, previewInfo) {
+      currentMetadataReport = report;
+      currentPreviewData = previewInfo;
+
+      document.getElementById('resultsContainer').classList.remove('hidden');
+      document.getElementById('exportTxtActions').classList.remove('hidden');
+
+      const f = report.file;
+      const r = report.resolution;
+      const h = report.horizontalCRS;
+      const v = report.verticalCRS;
+
+      // Top File Strip
+      document.getElementById('metaFileName').textContent = f.name;
+      document.getElementById('metaFormatBadge').textContent = f.format;
+      document.getElementById('metaFileSub').textContent = `${formatBytes(f.sizeBytes)} • ${(f.width * f.height).toLocaleString('en-US')} total cells`;
+      document.getElementById('metaDims').textContent = `${f.width.toLocaleString('en-US')} × ${f.height.toLocaleString('en-US')}`;
+      document.getElementById('metaDataType').textContent = f.dataType;
+      document.getElementById('metaRasterType').textContent = f.rasterType;
+      document.getElementById('metaNoData').textContent = f.noData !== null && f.noData !== undefined ? String(f.noData) : 'None';
+
+      // Resolution Card
+      const isIso = r.gsdMetersX && r.gsdMetersY && Math.abs(r.gsdMetersX - r.gsdMetersY) / Math.max(r.gsdMetersX, r.gsdMetersY) < 0.01;
+      const isoBadge = document.getElementById('badgeIsotropy');
+      isoBadge.textContent = r.gsdMetersX ? (isIso ? 'Isotropic' : 'Anisotropic') : 'Unknown';
+      isoBadge.className = `text-[11px] font-mono px-2 py-0.5 rounded-full border ${
+        isIso
+          ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+          : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+      }`;
+
+      document.getElementById('resHeroGsd').textContent = r.meanGsdMeters ? `${formatNum(r.meanGsdMeters, 3)} m/px` : 'Not Georeferenced';
+      document.getElementById('resGsdXY').textContent = r.gsdMetersX
+        ? `X: ${formatNum(r.gsdMetersX, 3)} m × Y: ${formatNum(r.gsdMetersY, 3)} m`
+        : 'Missing ModelPixelScale';
+      document.getElementById('resNativeScale').textContent = r.nativeScaleX
+        ? `${formatNum(r.nativeScaleX, 6)}, ${formatNum(r.nativeScaleY, 6)} ${r.nativeUnit}/px`
+        : '—';
+
+      const arcRow = document.getElementById('resArcSecRow');
+      if (r.arcSecX !== null) {
+        arcRow.classList.remove('hidden');
+        document.getElementById('resArcSec').textContent = `${formatNum(r.arcSecX, 3)}" × ${formatNum(r.arcSecY, 3)}"`;
+      } else {
+        arcRow.classList.add('hidden');
+      }
+
+      document.getElementById('resPixelArea').textContent = r.pixelAreaSqMeters ? `${formatNum(r.pixelAreaSqMeters, 2)} m²` : '—';
+      document.getElementById('resFootprint').textContent = r.totalFootprintKmX
+        ? `${formatNum(r.totalFootprintKmX, 2)} km × ${formatNum(r.totalFootprintKmY, 2)} km`
+        : '—';
+      document.getElementById('resCalcNote').textContent = r.calcExplanation;
+
+      // Horizontal CRS Card
+      document.getElementById('hCrsEpsgBadge').textContent = h.epsg ? `EPSG:${h.epsg}` : 'User-Defined';
+      document.getElementById('hCrsModelType').textContent = h.modelType;
+      document.getElementById('hCrsName').textContent = h.name;
+      document.getElementById('hCrsDatum').textContent = h.datum;
+      document.getElementById('hCrsBaseGeo').textContent = h.baseGeographicCRS;
+      document.getElementById('hCrsEllipsoid').textContent = h.ellipsoid;
+      document.getElementById('hCrsUnits').textContent = h.units;
+      document.getElementById('hCrsBbox').textContent = h.bbox
+        ? `[${formatNum(h.bbox[0], 4)}, ${formatNum(h.bbox[1], 4)}] → [${formatNum(h.bbox[2], 4)}, ${formatNum(h.bbox[3], 4)}]`
+        : 'Unbounded';
+
+      // Vertical CRS Card
+      document.getElementById('vCrsEpsgBadge').textContent = v.epsg ? `EPSG:${v.epsg}` : 'Not Tagged';
+      document.getElementById('vCrsHeightType').textContent = v.heightType;
+      document.getElementById('vCrsName').textContent = v.name;
+      document.getElementById('vCrsDatum').textContent = v.datum;
+      document.getElementById('vCrsUnits').textContent = v.units;
+      document.getElementById('vCrsMinMax').textContent = v.elevationStats
+        ? `${formatNum(v.elevationStats.min, 2)} → ${formatNum(v.elevationStats.max, 2)} ${v.unitShort}`
+        : 'Unavailable';
+      document.getElementById('vCrsMeanStd').textContent = v.elevationStats
+        ? `${formatNum(v.elevationStats.mean, 2)} ± ${formatNum(v.elevationStats.stdDev, 2)} ${v.unitShort}`
+        : 'Unavailable';
+      document.getElementById('vCrsCitation').textContent = v.citation;
+
+      // GeoKeys Table
+      const gkEntries = Object.entries(report.raw.geoKeys || {});
+      document.getElementById('geoKeyCount').textContent = `${gkEntries.length} keys`;
+      const gkBody = document.getElementById('geoKeyTableBody');
+      gkBody.innerHTML = '';
+      if (gkEntries.length === 0) {
+        gkBody.innerHTML = '<tr><td colspan="2" class="px-3 py-4 text-center text-slate-500 font-sans">No GeoKeyDirectory tags found</td></tr>';
+      } else {
+        for (const [k, val] of gkEntries) {
+          const meaning = decodeGeoKeyMeaning(k, val);
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="px-3 py-2 text-sky-300 align-top">${escapeHtml(k)}</td>
+            <td class="px-3 py-2 text-slate-200 align-top">
+              ${escapeHtml(val)}
+              ${meaning ? `<span class="block text-slate-400 font-sans">${escapeHtml(meaning)}</span>` : ''}
+            </td>
+          `;
+          gkBody.appendChild(tr);
+        }
+      }
+
+      document.getElementById('rawWktBlock').textContent = report.raw.wktAndGdal || 'None detected in file.';
+      renderDemCanvas();
+      lucide.createIcons();
+    }
+
+    function renderDemCanvas() {
+      const canvas = document.getElementById('demCanvas');
+      const placeholder = document.getElementById('rasterPreviewPlaceholder');
+      if (!canvas) return;
+
+      if (!currentPreviewData || !currentPreviewData.stats) {
+        placeholder.classList.remove('hidden');
+        return;
+      }
+      placeholder.classList.add('hidden');
+
+      const p = currentPreviewData;
+      const paletteName = document.getElementById('paletteSelect').value;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const cw = Math.max(200, Math.floor(rect.width));
+      const ch = Math.max(200, Math.floor(rect.height));
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, cw, ch);
+
+      // Render native preview buffer to offscreen canvas
+      const off = document.createElement('canvas');
+      off.width = p.width;
+      off.height = p.height;
+      const octx = off.getContext('2d');
+      const imgData = octx.createImageData(p.width, p.height);
+      const px = imgData.data;
+
+      const min = p.stats.min;
+      const range = Math.max(1e-6, p.stats.max - min);
+      const isNoData = (v) => !Number.isFinite(v) || (p.noData !== null && p.noData !== undefined && Math.abs(v - p.noData) <= Math.max(1e-5, Math.abs(p.noData) * 1e-6));
+
+      // Light source vector for analytical hillshade (Azimuth 315°, Altitude 45°)
+      const alt = 45 * Math.PI / 180;
+      const az = 315 * Math.PI / 180;
+      const zScale = Math.max(1, (p.width + p.height) / (range * 14));
+
+      for (let y = 0; y < p.height; y++) {
+        for (let x = 0; x < p.width; x++) {
+          const idx = y * p.width + x;
+          const v = p.data[idx];
+          const pIdx = idx * 4;
+          if (isNoData(v)) {
+            px[pIdx] = 15; px[pIdx + 1] = 23; px[pIdx + 2] = 42; px[pIdx + 3] = 255;
+            continue;
+          }
+
+          let shade = 1.0;
+          if (paletteName === 'hillshade' || paletteName === 'hypso_hillshade') {
+            const xL = Math.max(0, x - 1), xR = Math.min(p.width - 1, x + 1);
+            const yU = Math.max(0, y - 1), yD = Math.min(p.height - 1, y + 1);
+            const zL = isNoData(p.data[y * p.width + xL]) ? v : p.data[y * p.width + xL];
+            const zR = isNoData(p.data[y * p.width + xR]) ? v : p.data[y * p.width + xR];
+            const zU = isNoData(p.data[yU * p.width + x]) ? v : p.data[yU * p.width + x];
+            const zD = isNoData(p.data[yD * p.width + x]) ? v : p.data[yD * p.width + x];
+
+            const dzdx = ((zR - zL) * zScale) / 2;
+            const dzdy = ((zD - zU) * zScale) / 2;
+            const slope = Math.atan(Math.sqrt(dzdx * dzdx + dzdy * dzdy));
+            const aspect = Math.atan2(dzdy, -dzdx);
+            const hs = Math.sin(alt) * Math.cos(slope) + Math.cos(alt) * Math.sin(slope) * Math.cos(az - aspect);
+            shade = Math.max(0.18, Math.min(1.15, hs * 1.15));
+          }
+
+          if (paletteName === 'hillshade') {
+            const g = Math.min(255, Math.round(shade * 225));
+            px[pIdx] = g; px[pIdx + 1] = g; px[pIdx + 2] = g; px[pIdx + 3] = 255;
+          } else {
+            const t = (v - min) / range;
+            const pal = paletteName === 'hypso_hillshade' ? 'hypso' : paletteName;
+            const [r, g, b] = samplePalette(pal, t);
+            const mult = paletteName === 'hypso_hillshade' ? (0.45 + 0.65 * shade) : 1.0;
+            px[pIdx] = Math.min(255, Math.round(r * mult));
+            px[pIdx + 1] = Math.min(255, Math.round(g * mult));
+            px[pIdx + 2] = Math.min(255, Math.round(b * mult));
+            px[pIdx + 3] = 255;
+          }
+        }
+      }
+
+      octx.putImageData(imgData, 0, 0);
+
+      // Fit aspect ratio cleanly inside canvas
+      const pad = 12;
+      const scale = Math.min((cw - pad * 2) / p.width, (ch - pad * 2) / p.height);
+      const drawW = p.width * scale;
+      const drawH = p.height * scale;
+      const dx = (cw - drawW) / 2;
+      const dy = (ch - drawH) / 2;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(off, dx, dy, drawW, drawH);
+      canvas._demDrawRect = { dx, dy, drawW, drawH };
+
+      // Update Legend Bar
+      document.getElementById('legendMin').textContent = `${formatNum(min, 1)} ${p.unitShort}`;
+      document.getElementById('legendMax').textContent = `${formatNum(p.stats.max, 1)} ${p.unitShort}`;
+      const gradEl = document.getElementById('legendGradient');
+      if (paletteName === 'hillshade') {
+        gradEl.style.background = 'linear-gradient(to right, #1e293b, #f8fafc)';
+      } else {
+        const pal = paletteName === 'hypso_hillshade' ? 'hypso' : paletteName;
+        const stops = PALETTES[pal] || PALETTES.hypso;
+        const cssStops = stops.map(([pos, c]) => `rgb(${c[0]},${c[1]},${c[2]}) ${Math.round(pos * 100)}%`).join(', ');
+        gradEl.style.background = `linear-gradient(to right, ${cssStops})`;
+      }
+    }
+
+    // =========================================================================
+    // 8. PLAIN-TEXT (.TXT) REPORT FORMATTER
+    // =========================================================================
+
+    function formatRasterReportAsTxt(report) {
+      const f = report.file;
+      const r = report.resolution;
+      const h = report.horizontalCRS;
+      const v = report.verticalCRS;
+      const isIso = r.gsdMetersX && r.gsdMetersY && Math.abs(r.gsdMetersX - r.gsdMetersY) / Math.max(r.gsdMetersX, r.gsdMetersY) < 0.01;
+
+      const lines = [
+        '================================================================================',
+        'UGS LIDAR & RASTER DATA INSPECTOR — RASTER / DEM METADATA REPORT',
+        '================================================================================',
+        `Generated: ${new Date().toISOString()}`,
+        '',
+        '[FILE SUMMARY]',
+        `File Name:            ${f.name}`,
+        `File Size:            ${formatBytes(f.sizeBytes)} (${f.sizeBytes.toLocaleString('en-US')} bytes)`,
+        `Format:               ${f.format}`,
+        `Dimensions:           ${f.width.toLocaleString('en-US')} x ${f.height.toLocaleString('en-US')} px (${(f.width * f.height).toLocaleString('en-US')} cells)`,
+        `Data Type:            ${f.dataType}`,
+        `Raster Pixel Type:    ${f.rasterType}`,
+        `NoData Value:         ${f.noData !== null && f.noData !== undefined ? f.noData : 'None'}`,
+        '',
+        '[RESOLUTION & GROUND SAMPLING DISTANCE (GSD)]',
+        `Pixel Isotropy:       ${isIso ? 'Isotropic (Square Pixels)' : 'Anisotropic (X != Y)'}`,
+        `Ground Res. (X x Y):  ${r.gsdMetersX ? `${formatNum(r.gsdMetersX, 4)} m x ${formatNum(r.gsdMetersY, 4)} m` : 'N/A'}`,
+        `Effective Mean GSD:   ${r.meanGsdMeters ? `${formatNum(r.meanGsdMeters, 4)} m/px` : 'N/A'}`,
+        `Native Pixel Scale:   ${r.nativeScaleX ? `${formatNum(r.nativeScaleX, 6)}, ${formatNum(r.nativeScaleY, 6)} ${r.nativeUnit}/px` : 'N/A'}`
+      ];
+
+      if (r.arcSecX !== null) {
+        lines.push(`Angular Spacing:      ${formatNum(r.arcSecX, 4)}" x ${formatNum(r.arcSecY, 4)}" (evaluated at lat ${formatNum(r.centerLat, 4)} deg)`);
+      }
+
+      lines.push(
+        `Single Pixel Area:    ${r.pixelAreaSqMeters ? `${formatNum(r.pixelAreaSqMeters, 3)} m^2` : 'N/A'}`,
+        `Total Ground Extent:  ${r.totalFootprintKmX ? `${formatNum(r.totalFootprintKmX, 3)} km x ${formatNum(r.totalFootprintKmY, 3)} km` : 'N/A'}`,
+        `Calculation Note:     ${r.calcExplanation}`,
+        '',
+        '[HORIZONTAL CRS & DATUM]',
+        `Model Type:           ${h.modelType}`,
+        `CRS Name:             ${h.name}`,
+        `Authority / EPSG:     ${h.epsg ? `EPSG:${h.epsg}` : 'User-Defined / None'}`,
+        `Horizontal Datum:     ${h.datum}`,
+        `Base Geographic CRS:  ${h.baseGeographicCRS}`,
+        `Ellipsoid:            ${h.ellipsoid}`,
+        `Horizontal Units:     ${h.units}`,
+        `Bounding Box:         ${h.bbox ? `[${formatNum(h.bbox[0], 6)}, ${formatNum(h.bbox[1], 6)}] -> [${formatNum(h.bbox[2], 6)}, ${formatNum(h.bbox[3], 6)}]` : 'Unbounded'}`,
+        '',
+        '[VERTICAL CRS & DATUM]',
+        `Vertical CRS:         ${v.name}`,
+        `Vertical EPSG:        ${v.epsg ? `EPSG:${v.epsg}` : 'Not Tagged'}`,
+        `Vertical Datum:       ${v.datum}`,
+        `Height Type:          ${v.heightType}`,
+        `Vertical Units:       ${v.units}`,
+        `Geoid / Citation:     ${v.citation}`,
+        `Elevation Range:      ${v.elevationStats ? `${formatNum(v.elevationStats.min, 3)} ${v.unitShort} -> ${formatNum(v.elevationStats.max, 3)} ${v.unitShort}` : 'N/A'}`,
+        `Mean +/- StdDev:      ${v.elevationStats ? `${formatNum(v.elevationStats.mean, 3)} +/- ${formatNum(v.elevationStats.stdDev, 3)} ${v.unitShort}` : 'N/A'}`,
+        '',
+        '[DECODED GEOKEYS]'
+      );
+
+      const gkEntries = Object.entries(report.raw.geoKeys || {});
+      if (gkEntries.length === 0) {
+        lines.push('None');
+      } else {
+        for (const [key, val] of gkEntries) {
+          const meaning = decodeGeoKeyMeaning(key, val);
+          lines.push(`- ${key}: ${val}${meaning ? ` (${meaning})` : ''}`);
+        }
+      }
+
+      if (report.raw.wktAndGdal) {
+        lines.push('', '[SUPPLEMENTARY WKT / GDAL METADATA]', report.raw.wktAndGdal);
+      }
+
+      return lines.join('\n');
+    }
+
+    function formatLidarReportAsTxt(report) {
+      const f = report.file;
+      const pc = report.pointCloud;
+      const m = report.demFeasibility;
+      const h = report.horizontalCRS;
+      const v = report.verticalCRS;
+
+      const lines = [
+        '================================================================================',
+        'UGS LIDAR & RASTER DATA INSPECTOR — POINT CLOUD (.LAS/.LAZ) METADATA REPORT',
+        '================================================================================',
+        `Generated: ${new Date().toISOString()}`,
+        '',
+        '[FILE SUMMARY]',
+        `File Name:            ${f.name}`,
+        `File Size:            ${formatBytes(f.sizeBytes)} (${f.sizeBytes.toLocaleString('en-US')} bytes)`,
+        `Format:               ${f.format}`,
+        `Point Format (PDRF):  Format ${f.pdrf} (${f.pointRecordLength} bytes/point)`,
+        `System Identifier:    ${f.systemId}`,
+        `Generating Software:  ${f.generatingSoftware}`,
+        `Creation Date:        ${f.creationDate}`,
+        `GPS Time Type:        ${f.gpsTimeType}`,
+        '',
+        '[POINT CLOUD METRICS & MAX DEM RESOLUTION]',
+        `Total Point Count:    ${pc.totalPoints.toLocaleString('en-US')} pts`,
+        `2D Footprint Extent:  ${formatNum(pc.dxMeters, 2)} m x ${formatNum(pc.dyMeters, 2)} m`,
+        `Footprint Area:       ${formatNum(pc.areaSqMeters, 2)} m^2 (${formatNum(pc.areaSqKm, 4)} km^2 / ${formatNum(pc.areaAcres, 2)} acres)`,
+        `USGS 3DEP Tier:       ${m.qlLabel}`,
+        `Aggregate Density:    ${m.allDensity ? `${formatNum(m.allDensity, 3)} pts/m^2 (${formatNum(m.allDensity * 0.092903, 3)} pts/ft^2)` : 'N/A'}`,
+        `1st-Return Density:   ${m.pulseDensity ? `${formatNum(m.pulseDensity, 3)} pulses/m^2` : 'Not populated in header'}`,
+        `Ground Density:       ${m.groundDensity ? `${formatNum(m.groundDensity, 3)} pts/m^2 (${Math.round(m.groundFraction * 100)}% ${m.groundIsMeasured ? 'measured Class 2' : 'estimated'})` : 'N/A'}`,
+        `Nominal Pt Spacing:   ${m.npsAll ? `${formatNum(m.npsAll, 3)} m (Ground NPS: ${formatNum(m.npsGround, 3)} m)` : 'N/A'}`,
+        `Theoretical Max DSM:  ${m.maxDsmRes ? `${formatNum(m.maxDsmRes, 3)} m/px (1x NPS)` : 'N/A'}`,
+        `Max Bare-Earth DEM:   ${m.maxDemRes ? `${formatNum(m.maxDemRes, 3)} m/px (2x Ground NPS)` : 'N/A'}`,
+        `Recommended Std Grid: ${m.recommendedGrid}`,
+        '',
+        '[HORIZONTAL CRS & DATUM]',
+        `Model Type:           ${h.modelType}`,
+        `CRS Name:             ${h.name}`,
+        `Authority / EPSG:     ${h.epsg ? `EPSG:${h.epsg}` : 'WKT / User-Defined'}`,
+        `Horizontal Datum:     ${h.datum}`,
+        `Base Geographic CRS:  ${h.baseGeographicCRS}`,
+        `Ellipsoid:            ${h.ellipsoid}`,
+        `Horizontal Units:     ${h.units}`,
+        `Bounding Box:         ${h.bbox ? `[${formatNum(h.bbox[0], 6)}, ${formatNum(h.bbox[1], 6)}] -> [${formatNum(h.bbox[2], 6)}, ${formatNum(h.bbox[3], 6)}]` : 'N/A'}`,
+        `CRS Metadata Source:  ${report.crsSourceNote}`,
+        '',
+        '[VERTICAL CRS & DATUM]',
+        `Vertical CRS:         ${v.name}`,
+        `Vertical EPSG:        ${v.epsg ? `EPSG:${v.epsg}` : 'Not Tagged'}`,
+        `Vertical Datum:       ${v.datum}`,
+        `Height Type:          ${v.heightType}`,
+        `Vertical Units:       ${v.units}`,
+        `Elevation Range (Z):  ${formatNum(pc.zRange[0], 3)} ${v.unitShort} -> ${formatNum(pc.zRange[1], 3)} ${v.unitShort}`,
+        `Coordinate Scale:     ${pc.scaleFactor.join(', ')}`,
+        `Coordinate Offset:    ${pc.offset.join(', ')}`
+      ];
+
+      if (pc.returnsByNumber.length > 0) {
+        lines.push('', '[RETURNS BY NUMBER]');
+        for (const r of pc.returnsByNumber) {
+          const pct = pc.totalPoints > 0 ? ((r.count / pc.totalPoints) * 100).toFixed(2) : '0.00';
+          lines.push(`- Return #${r.returnNumber}: ${r.count.toLocaleString('en-US')} (${pct}%)`);
+        }
+      }
+
+      const classEntries = Object.entries(pc.classBreakdown || {});
+      if (classEntries.length > 0) {
+        const totalSampled = classEntries.reduce((acc, [, cnt]) => acc + cnt, 0);
+        lines.push('', '[SAMPLED ASPRS CLASSIFICATIONS]');
+        for (const [clsId, count] of classEntries.sort((a, b) => b[1] - a[1])) {
+          const info = ASPRS_CLASSES[clsId] || { name: `Class ${clsId}` };
+          const pct = totalSampled > 0 ? ((count / totalSampled) * 100).toFixed(2) : '0.00';
+          lines.push(`- Class ${clsId} (${info.name}): ${pct}%`);
+        }
+      }
+
+      lines.push('', '[VARIABLE LENGTH RECORDS (VLRs / EVLRs)]');
+      if (report.raw.vlrs.length === 0) {
+        lines.push('None');
+      } else {
+        for (const vlr of report.raw.vlrs) {
+          lines.push(`- [${vlr.kind}] ${vlr.userId} (Record ID ${vlr.recordId}, ${vlr.length.toLocaleString('en-US')} B): ${vlr.description || '—'}`);
+        }
+      }
+
+      lines.push('', '[OGC WKT / CRS DEFINITION]', report.raw.wkt);
+      return lines.join('\n');
+    }
+
+    function getActiveTxtReport() {
+      if (activeMainTab === 'lidar' && currentLidarReport) {
+        return {
+          text: formatLidarReportAsTxt(currentLidarReport),
+          fileName: currentLidarReport.file.name,
+          label: 'Point Cloud'
+        };
+      }
+      if (activeMainTab === 'raster' && currentMetadataReport) {
+        return {
+          text: formatRasterReportAsTxt(currentMetadataReport),
+          fileName: currentMetadataReport.file.name,
+          label: 'Raster'
+        };
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 9. EVENT LISTENERS, FILE ROUTING & CANVAS INTERACTION
+    // =========================================================================
+
+    function switchMainTab(mode) {
+      activeMainTab = mode;
+      const isRaster = mode === 'raster';
+
+      document.getElementById('rasterWorkspace').classList.toggle('hidden', !isRaster);
+      document.getElementById('lidarWorkspace').classList.toggle('hidden', isRaster);
+
+      const btnR = document.getElementById('tabBtnRaster');
+      const btnL = document.getElementById('tabBtnLidar');
+      const activeCls = ['bg-sky-600', 'text-white', 'shadow-sm'];
+      const idleCls = ['text-slate-400', 'hover:text-slate-100', 'hover:bg-slate-800/70'];
+
+      if (isRaster) {
+        btnR.classList.add(...activeCls); btnR.classList.remove(...idleCls);
+        btnL.classList.remove(...activeCls); btnL.classList.add(...idleCls);
+        btnR.setAttribute('aria-selected', 'true');
+        btnL.setAttribute('aria-selected', 'false');
+        document.getElementById('exportTxtActions').classList.toggle('hidden', !currentMetadataReport);
+        if (currentPreviewData) setTimeout(renderDemCanvas, 20);
+      } else {
+        btnL.classList.add(...activeCls); btnL.classList.remove(...idleCls);
+        btnR.classList.remove(...activeCls); btnR.classList.add(...idleCls);
+        btnL.setAttribute('aria-selected', 'true');
+        btnR.setAttribute('aria-selected', 'false');
+        document.getElementById('exportTxtActions').classList.toggle('hidden', !currentLidarReport);
+        if (currentLidarReport) setTimeout(renderLidarCanvas, 20);
+      }
+      lucide.createIcons();
+    }
+
+    /**
+     * Automatically routes dropped/selected files to either the Raster or Point Cloud tab.
+     */
+    function routeUploadedFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+      const hasLidar = files.some(f => /\.(las|laz)$/i.test(f.name));
+      const hasRaster = files.some(f => /\.(tif|tiff|gtiff|asc)$/i.test(f.name));
+
+      if (hasLidar) {
+        switchMainTab('lidar');
+        handleLidarFiles(files);
+      } else if (hasRaster) {
+        switchMainTab('raster');
+        handleRasterFiles(files);
+      } else {
+        showToast('Unsupported file type. Drop .tif, .tiff, .asc, .las, or .laz files.', 'error');
+      }
+    }
+
+    function wireDropZone(zoneEl, inputEl) {
+      zoneEl.addEventListener('click', () => inputEl.click());
+      inputEl.addEventListener('change', (e) => {
+        if (e.target.files?.length) {
+          routeUploadedFiles(e.target.files);
+          inputEl.value = '';
+        }
+      });
+
+      ['dragenter', 'dragover'].forEach(evt => {
+        zoneEl.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zoneEl.classList.add('border-sky-400', 'bg-sky-950/30');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(evt => {
+        zoneEl.addEventListener(evt, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zoneEl.classList.remove('border-sky-400', 'bg-sky-950/30');
+        });
+      });
+
+      zoneEl.addEventListener('drop', (e) => {
+        if (e.dataTransfer?.files?.length) {
+          routeUploadedFiles(e.dataTransfer.files);
+        }
+      });
+    }
+
+    function handleDemProbe(clientX, clientY) {
+      const canvas = document.getElementById('demCanvas');
+      if (!canvas || !canvas._demDrawRect || !currentPreviewData) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const { dx, dy, drawW, drawH } = canvas._demDrawRect;
+      if (x < dx || x > dx + drawW || y < dy || y > dy + drawH) return;
+
+      const u = (x - dx) / drawW;
+      const v = (y - dy) / drawH;
+      const p = currentPreviewData;
+      const col = Math.min(p.width - 1, Math.max(0, Math.floor(u * p.width)));
+      const row = Math.min(p.height - 1, Math.max(0, Math.floor(v * p.height)));
+      const elev = p.data[row * p.width + col];
+
+      const readout = document.getElementById('cursorReadout');
+      const isInvalid = !Number.isFinite(elev) || (p.noData !== null && p.noData !== undefined && Math.abs(elev - p.noData) <= Math.max(1e-5, Math.abs(p.noData) * 1e-6));
+      const zText = isInvalid ? 'NoData' : `${formatNum(elev, 2)} ${p.unitShort}`;
+
+      if (p.bbox) {
+        const mapX = p.bbox[0] + u * (p.bbox[2] - p.bbox[0]);
+        const mapY = p.bbox[3] - v * (p.bbox[3] - p.bbox[1]);
+        readout.textContent = `X: ${formatNum(mapX, 3)}, Y: ${formatNum(mapY, 3)} ${p.hUnitShort}  |  Z: ${zText}`;
+      } else {
+        readout.textContent = `Col: ${Math.round(u * p.fullW)}, Row: ${Math.round(v * p.fullH)}  |  Z: ${zText}`;
+      }
+    }
+
+    function handleLidarProbe(clientX, clientY) {
+      const canvas = document.getElementById('lidarCanvas');
+      if (!canvas || !canvas._lidarTransform || !currentLidarSample) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const { offX, offY, drawW, drawH, bounds } = canvas._lidarTransform;
+      if (x < offX || x > offX + drawW || y < offY || y > offY + drawH) return;
+
+      const mapX = bounds.minX + ((x - offX) / drawW) * (bounds.maxX - bounds.minX);
+      const mapY = bounds.maxY - ((y - offY) / drawH) * (bounds.maxY - bounds.minY);
+
+      // Find nearest sampled point (strided search for smooth 60fps response)
+      const s = currentLidarSample;
+      const step = Math.max(1, Math.floor(s.sampledCount / 8000));
+      let bestIdx = -1;
+      let bestDist = Infinity;
+      for (let i = 0; i < s.sampledCount; i += step) {
+        const ddx = s.xs[i] - mapX;
+        const ddy = s.ys[i] - mapY;
+        const d2 = ddx * ddx + ddy * ddy;
+        if (d2 < bestDist) {
+          bestDist = d2;
+          bestIdx = i;
+        }
+      }
+
+      if (bestIdx >= 0) {
+        const cls = s.classes[bestIdx];
+        const clsName = ASPRS_CLASSES[cls]?.name || `Class ${cls}`;
+        const vUnit = currentLidarReport?.verticalCRS?.unitShort || 'm';
+        document.getElementById('lidarCursorReadout').textContent =
+          `X: ${formatNum(s.xs[bestIdx], 2)}, Y: ${formatNum(s.ys[bestIdx], 2)} | Z: ${formatNum(s.zs[bestIdx], 2)} ${vUnit} | ${clsName}`;
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+
+      // Main Tab Switchers
+      document.getElementById('tabBtnRaster').addEventListener('click', () => switchMainTab('raster'));
+      document.getElementById('tabBtnLidar').addEventListener('click', () => switchMainTab('lidar'));
+
+      // Drop Zones
+      wireDropZone(document.getElementById('dropZone'), document.getElementById('fileInput'));
+      wireDropZone(document.getElementById('lidarDropZone'), document.getElementById('lidarFileInput'));
+
+      // Raster Controls & Canvas Probes
+      document.getElementById('paletteSelect').addEventListener('change', renderDemCanvas);
+      const demCanvas = document.getElementById('demCanvas');
+      demCanvas.addEventListener('mousemove', (e) => handleDemProbe(e.clientX, e.clientY));
+      demCanvas.addEventListener('touchmove', (e) => {
+        if (e.touches[0]) handleDemProbe(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+
+      // Point Cloud Controls & Canvas Probes
+      document.getElementById('lidarColorMode').addEventListener('change', renderLidarCanvas);
+      const lidarCanvas = document.getElementById('lidarCanvas');
+      lidarCanvas.addEventListener('mousemove', (e) => handleLidarProbe(e.clientX, e.clientY));
+      lidarCanvas.addEventListener('touchmove', (e) => {
+        if (e.touches[0]) handleLidarProbe(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+
+      // Ground Return % Slider
+      document.getElementById('groundPctSlider').addEventListener('input', (e) => {
+        if (!currentLidarReport) return;
+        const pct = parseInt(e.target.value, 10);
+        document.getElementById('groundPctDisplay').textContent = `${pct}%`;
+        userGroundFractionOverride = pct / 100;
+        currentLidarReport.demFeasibility = computeDemFeasibility(currentLidarReport, userGroundFractionOverride, false);
+        updateLidarFeasibilityUI(currentLidarReport);
+        if (currentLidarReport.file.isCompressedLaz) renderLidarCanvas();
+      });
+
+      // Responsive Canvas Redraw on Resize
+      let resizeTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (activeMainTab === 'raster' && currentPreviewData) renderDemCanvas();
+          if (activeMainTab === 'lidar' && currentLidarReport) renderLidarCanvas();
+        }, 120);
+      });
+
+      // Copy Plain-Text (.txt) Report (iframe-safe execCommand)
+      document.getElementById('btnCopyTxt').addEventListener('click', () => {
+        const active = getActiveTxtReport();
+        if (!active) return;
+        const tempArea = document.createElement('textarea');
+        tempArea.value = active.text;
+        tempArea.style.position = 'fixed';
+        tempArea.style.opacity = '0';
+        document.body.appendChild(tempArea);
+        tempArea.select();
+        try {
+          document.execCommand('copy');
+          showToast(`${active.label} .txt report copied to clipboard!`, 'success');
+        } catch (_) {
+          showToast('Unable to copy automatically in this browser.', 'error');
+        }
+        document.body.removeChild(tempArea);
+      });
+
+      // Download Plain-Text (.txt) Report
+      document.getElementById('btnDownloadTxt').addEventListener('click', () => {
+        const active = getActiveTxtReport();
+        if (!active) return;
+        const baseName = active.fileName.replace(/\.[^/.]+$/, '');
+        const blob = new Blob([active.text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `${baseName}_metadata_report.txt`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast(`Downloaded ${baseName}_metadata_report.txt`, 'success');
+      });
+    });
+  </script>
+</body>
+</html>
